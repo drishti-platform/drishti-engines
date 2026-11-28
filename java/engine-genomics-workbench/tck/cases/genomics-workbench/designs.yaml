@@ -200,7 +200,7 @@ given:
         - {"PROTEIN": "HELIXASE7", "ROUND": 3, "METHOD": "recombination", "STARTED": "2026-03-01", "DESIGNS": 20, "NOTE": ""}
 cases:
   - id: activity-by-round
-    source: "Drishti answers.json proteins/HLXK7/rounds (ProteinBench.rounds)"
+    source: "Drishti answers.json proteins/HLXK7/rounds (ProteinBench.rounds); one cell differs: round 3 MEDIAN is 6.888 here, 6.887 in Drishti, whose double arithmetic gives 6.887499999999999 for the midpoint of the data values 6.739 and 7.036 (exactly 6.8875, half away from zero is 6.888, as a spreadsheet and the expression language round)"
     reference: true
     request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }
     expect:
@@ -211,7 +211,7 @@ cases:
           rows:
             - ["HELIXASE7", 1, 1.166, 2.084, 3.432, 4.025, 4.364, 20, 4.374, "random"]
             - ["HELIXASE7", 2, 1.394, 3.916, 5.308, 7.616, 8.383, 20, 8.825, "model-guided"]
-            - ["HELIXASE7", 3, 2.195, 3.805, 6.887, 8.924, 11.906, 20, 12.985, "recombination"]
+            - ["HELIXASE7", 3, 2.195, 3.805, 6.888, 8.924, 11.906, 20, 12.985, "recombination"]
   - id: leaderboard
     source: "Drishti answers.json proteins/HLXK7/leaderboard (ProteinBench.leaderboard, 20 designs)"
     request: { outputs: [ leaderboard ], params: { protein: HLXK7, n: 20 }, visibility: all, seed: 0 }
@@ -250,3 +250,18 @@ cases:
     source: "Drishti ProteinBench.protein: no protein X (there are ...)"
     request: { outputs: [ rounds ], params: { protein: NOPE }, visibility: all, seed: 0 }
     expect: { refused: ENG-3002 }
+  - id: no-protein-table
+    source: "section 8.2: a table that is not there is an answer, naming it"
+    given: { inputs: { protein: absent } }
+    request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }
+    expect: { status: not-found, missing: [ { input: protein, outputs: [ rounds ] } ] }
+  - id: no-design-round-table
+    source: "section 8.2: a table that is not there is an answer, naming it"
+    given: { inputs: { design-round: absent } }
+    request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }
+    expect: { status: not-found, missing: [ { input: design-round, outputs: [ rounds ] } ] }
+  - id: no-design-mutation-table
+    source: "section 8.2: a table that is not there is an answer, naming it"
+    given: { inputs: { design-mutation: absent } }
+    request: { outputs: [ leaderboard ], params: { protein: HLXK7 }, visibility: all, seed: 0 }
+    expect: { status: not-found, missing: [ { input: design-mutation, outputs: [ leaderboard ] } ] }

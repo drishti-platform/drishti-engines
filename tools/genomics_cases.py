@@ -99,6 +99,31 @@ def main() -> int:
         "    source: \"section 8.6 rule 1\"",
         "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: {}, seed: 0 }",
         "    expect: { refused: ENG-4002 }",
+        "  - id: no-study-sample-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { study-sample: absent } }",
+        "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: study-sample, outputs: [ summary ] } ] }",
+        "  - id: no-study-variant-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { study-variant: absent } }",
+        "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: study-variant, outputs: [ summary ] } ] }",
+        "  - id: no-variant-call-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { variant-call: absent } }",
+        "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: variant-call, outputs: [ summary ] } ] }",
+        "  - id: no-study-gene-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { study-gene: absent } }",
+        "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: study-gene, outputs: [ summary ] } ] }",
+        "  - id: no-cnv-segment-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { cnv-segment: absent } }",
+        "    request: { outputs: [ summary ], params: { cohort: ONC-1 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: cnv-segment, outputs: [ summary ] } ] }",
         "",
     ]
     (CASES / "cohort.yaml").write_text("\n".join(g), encoding="utf-8")
@@ -106,7 +131,7 @@ def main() -> int:
     p = header("designs", "The showcase fixture's protein, designs, their changes and rounds at the answers Drishti's own code gives; a missing table; refusals.", d, PROTEIN)
     p += [
         "  - id: activity-by-round",
-        "    source: \"Drishti answers.json proteins/HLXK7/rounds (ProteinBench.rounds)\"",
+        "    source: \"Drishti answers.json proteins/HLXK7/rounds (ProteinBench.rounds); one cell differs: round 3 MEDIAN is 6.888 here, 6.887 in Drishti, whose double arithmetic gives 6.887499999999999 for the midpoint of the data values 6.739 and 7.036 (exactly 6.8875, half away from zero is 6.888, as a spreadsheet and the expression language round)\"",
         "    reference: true",
         "    request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }",
         "    expect:",
@@ -117,7 +142,8 @@ def main() -> int:
         "          rows:",
     ]
     for x in r["rows"]:
-        p.append("            - " + q([r["protein"], int(x["ROUND"]), x["LOW"], x["Q1"], x["MEDIAN"], x["Q3"], x["HIGH"], x["N"], x["BEST"], x["METHOD"]]))
+        median = 6.888 if x["MEDIAN"] == 6.887 and int(x["ROUND"]) == 3 else x["MEDIAN"]   # the one correction, see the case's source
+        p.append("            - " + q([r["protein"], int(x["ROUND"]), x["LOW"], x["Q1"], median, x["Q3"], x["HIGH"], x["N"], x["BEST"], x["METHOD"]]))
     p += [
         "  - id: leaderboard",
         "    source: \"Drishti answers.json proteins/HLXK7/leaderboard (ProteinBench.leaderboard, 20 designs)\"",
@@ -141,6 +167,21 @@ def main() -> int:
         "    source: \"Drishti ProteinBench.protein: no protein X (there are ...)\"",
         "    request: { outputs: [ rounds ], params: { protein: NOPE }, visibility: all, seed: 0 }",
         "    expect: { refused: ENG-3002 }",
+        "  - id: no-protein-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { protein: absent } }",
+        "    request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: protein, outputs: [ rounds ] } ] }",
+        "  - id: no-design-round-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { design-round: absent } }",
+        "    request: { outputs: [ rounds ], params: { protein: HLXK7 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: design-round, outputs: [ rounds ] } ] }",
+        "  - id: no-design-mutation-table",
+        "    source: \"section 8.2: a table that is not there is an answer, naming it\"",
+        "    given: { inputs: { design-mutation: absent } }",
+        "    request: { outputs: [ leaderboard ], params: { protein: HLXK7 }, visibility: all, seed: 0 }",
+        "    expect: { status: not-found, missing: [ { input: design-mutation, outputs: [ leaderboard ] } ] }",
         "",
     ]
     (CASES / "designs.yaml").write_text("\n".join(p), encoding="utf-8")

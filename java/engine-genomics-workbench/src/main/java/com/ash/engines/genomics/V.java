@@ -120,13 +120,17 @@ final class V {
         return Double.isNaN(d) ? fallback : (int) Math.round(d);
     }
 
-    /** A number rounded to the decimals given (for answers people read), as the showcase rounds. */
+    /**
+     * A number rounded to the decimals given (for answers people read), the way the expression language and a spreadsheet round: the
+     * shortest decimal that reads back as the double, kept to 15 significant digits (so the binary noise of arithmetic goes: the
+     * midpoint of 6.739 and 7.036 is 6.8875, not 6.887499999999999), then half away from zero.
+     */
     static double round(double v, int decimals) {
         if (Double.isNaN(v) || Double.isInfinite(v)) {
             return v;
         }
-        double f = StrictMath.pow(10, decimals);
-        return Math.round(v * f) / f;
+        return new java.math.BigDecimal(Double.toString(v)).round(new java.math.MathContext(15, java.math.RoundingMode.HALF_UP))
+                .setScale(decimals, java.math.RoundingMode.HALF_UP).doubleValue();
     }
 
     /** A sample responded: RESPONSE is a yes word (responder, response, CR, PR, yes, true, 1). */

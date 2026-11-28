@@ -47,13 +47,16 @@ public final class GenomicsEngine implements Engine {
 
     static final String ID = "genomics-workbench";
 
+    /** Read and parsed once for the life of the class: the descriptor is immutable, and every request asks for its tables' schemas. */
+    private static final Descriptor DESCRIPTOR = Descriptors.of(GenomicsEngine.class, ID);
+
     private volatile EngineContext context;
     private volatile LifecycleState lifecycle = LifecycleState.NEW;
-    private volatile EngineMeter meter = new EngineMeter(java.time.Clock.systemUTC());
+    private volatile EngineMeter meter = EngineMeter.unstarted();
 
     @Override
     public Descriptor descriptor() {
-        return Descriptors.of(GenomicsEngine.class, ID);
+        return DESCRIPTOR;
     }
 
     @Override

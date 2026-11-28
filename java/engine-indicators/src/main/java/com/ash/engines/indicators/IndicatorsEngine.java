@@ -47,13 +47,16 @@ public final class IndicatorsEngine implements Engine {
     static final List<String> COLUMNS = List.of("ECONOMY", "INDICATOR", "YEAR", "VALUE", "UNIT");
     static final long ROW_BYTES = 120;
 
+    /** Read and parsed once for the life of the class: the descriptor is immutable, and every request asks for its tables' schemas. */
+    private static final Descriptor DESCRIPTOR = Descriptors.of(IndicatorsEngine.class, ID);
+
     private volatile EngineContext context;
     private volatile LifecycleState lifecycle = LifecycleState.NEW;
-    private volatile EngineMeter meter = new EngineMeter(java.time.Clock.systemUTC());
+    private volatile EngineMeter meter = EngineMeter.unstarted();
 
     @Override
     public Descriptor descriptor() {
-        return Descriptors.of(IndicatorsEngine.class, ID);
+        return DESCRIPTOR;
     }
 
     @Override

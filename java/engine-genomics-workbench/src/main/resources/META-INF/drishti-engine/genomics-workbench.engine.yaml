@@ -76,7 +76,7 @@ params:
   samples: { type: text, default: "", label: Named samples, help: Sample ids as a comma-separated list (at most 3000); empty for any. }
   gene: { type: text, default: "", label: Gene, help: A gene whose alteration is compared within the selection; empty for none. }
   genes-wanted: { type: int, default: 24, min: 1, max: 60, label: Genes in the matrix, help: How many of the most altered genes the matrix shows. }
-  protein: { type: text, default: "", label: Protein, help: A protein by its name or its gene's. }
+  protein: { type: text, default: "", label: Protein, help: A protein by its name or the gene it belongs to. }
   round: { type: int, default: 0, min: 0, label: Up to round, help: The leaderboard counts designs of this round and earlier; 0 for every round. }
   n: { type: int, default: 20, min: 1, max: 200, label: Designs, help: How many designs the leaderboard shows. }
 outputs:
