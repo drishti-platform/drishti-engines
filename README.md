@@ -5,7 +5,7 @@ summary: >-
   The first-party platform engines of the Drishti family, one Maven module and one JAR each: capacity (the capacity planner, no inputs),
   genomics-workbench (the genomics showcase's computations) and indicators (derived economic figures). Each is a pure, deterministic,
   explained function from contract tables to tables, with its descriptor (and the product id a licence grants) and its kit cases.
-status: 0.1.0-SNAPSHOT, milestone M2 of combined i8 (EN-50, EN-52, EN-55); written unbuilt, nothing here has been compiled or run yet
+status: 0.1.0-SNAPSHOT, milestone M2 of combined i8 (EN-50, EN-52, EN-55); genomics-workbench and indicators are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); capacity and query are written, not yet built
 coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query]}
 java: 21
 modules: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-guards]
@@ -49,6 +49,18 @@ Each engine's kit cases carry answers recorded from the code it replaces, so par
 
 JDK 21. Build the engine API first (`drishti-engine`, `develop`) so `engine-api`, `engine-tck` and `engine-cli` are in the local repository, then
 `cd java && ./mvnw clean verify`. IntelliJ launchers are in `run-configs/`, VS Code tasks of the same names in `drishti-engines.code-workspace`.
+
+## Binding the two small engines
+
+* `genomics-workbench` (product `drishti-genomics`): bind the nine contracts of `genomics/*@1` and `protein/*@1` (`study-sample`,
+  `variant-call`, `study-variant`, `study-gene`, `cnv-segment`, `protein`, `design`, `design-mutation`, `design-round`) as inputs of one
+  session (`mode: session`, no snapshot dimensions). The visibility is a row rule on `study-sample` and `variant-call` and
+  `cnv-segment` by `SAMPLE_ID`, so one shared session serves every viewer. Outputs: `summary`, `matrix-genes`, `matrix-cells`, `rounds`,
+  `leaderboard`; parameters `cohort`, `cluster`, `box`, `samples`, `gene`, `genes-wanted`, `protein`, `round`, `n`. A missing table is a
+  `NOT_FOUND` answer naming it. Rounding is the expression language's (15 significant digits, half away from zero).
+* `indicators` (product `drishti-economy`): bind `economy/observation@1` (`ECONOMY`, `INDICATOR`, `YEAR`, `VALUE`, `UNIT`; one row per
+  observation) as the one input; row rule by `ECONOMY`. Outputs: `series` (latest, change, percentage change, compound growth, mean,
+  standard deviation, z-score) and `ranks`; parameters `years`, `indicator`. The request must carry the row rule on `observation`.
 
 ## Engine obligations
 
