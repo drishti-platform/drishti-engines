@@ -34,7 +34,7 @@ final class IndicatorsBook {
     private IndicatorsBook() {
     }
 
-    private static final String[] SERIES = {"CHANGE", "PCT_CHANGE", "CAGR", "MEAN", "STDEV", "Z_SCORE"};
+    private static final List<String> SERIES = List.of("CHANGE", "PCT_CHANGE", "CAGR", "MEAN", "STDEV", "Z_SCORE");
 
     static void write(OutputStream out, IndicatorsSession.Worked w, List<String> outputs, Function<String, Table> tableOf) {
         boolean series = outputs.contains("series");
@@ -78,14 +78,15 @@ final class IndicatorsBook {
                 Table t = tableOf.apply("series");
                 row++;
                 main.row(row).text(0, "ECONOMY", "header").text(1, "INDICATOR", "header").text(2, "N", "header").text(3, "LATEST", "header").text(4, "PREVIOUS", "header");
-                for (int i = 0; i < SERIES.length; i++) {
-                    main.text(5 + i, SERIES[i], "header");
+                for (int i = 0; i < SERIES.size(); i++) {
+                    main.text(5 + i, SERIES.get(i), "header");
                 }
                 int first = row + 1;
                 for (int k = 0; k < s; k++) {
                     row++;
                     series(wb, main, t, k, row, first);
                 }
+                deviations(wb, w, t, s, first);
             }
             if (ranks) {
                 Table t = tableOf.apply("ranks");
@@ -110,10 +111,35 @@ final class IndicatorsBook {
         }
     }
 
+    /**
+     * The squared deviation of every value from its series' mean, one column a series: the standard deviation of the Main sheet sums these
+     * (a spreadsheet engine reads a range minus a cell inside SUMPRODUCT as one cell, so the squares are written out, each a plain formula).
+     */
+    private static void deviations(Workbook wb, IndicatorsSession.Worked w, Table t, int s, int first) {
+        Sheet dev = wb.sheet("Deviations");
+        int rows = 1;
+        for (int k = 0; k < s; k++) {
+            rows = Math.max(rows, (int) t.integers("N")[k] + 1);
+        }
+        for (int r = 1; r <= rows; r++) {
+            dev.row(r);
+            for (int k = 0; k < s; k++) {
+                if (r == 1) {
+                    dev.text(k, t.texts("ECONOMY")[k] + " | " + t.texts("INDICATOR")[k], "header");
+                } else if (r - 1 <= t.integers("N")[k] && !t.isNull("STDEV", k)) {
+                    Calc.Figures f = w.figures().get(k);
+                    double d = f.series().values()[r - 2] - f.mean();
+                    dev.formula(k, "(Data!$" + Cells.col(2 * k + 1) + "$" + r + "-Main!$I$" + (first + k) + ")^2", d * d, "decimal");
+                }
+            }
+        }
+    }
+
     /** One series' row: its counts and figures as formulas over its two Data columns, with the engine's results cached. */
     private static void series(Workbook wb, Sheet main, Table t, int k, int row, int first) {
         String yrs = "Data!$" + Cells.col(2 * k) + "$2:$" + Cells.col(2 * k) + "$" + (t.integers("N")[k] + 1);
         String val = "Data!$" + Cells.col(2 * k + 1) + "$2:$" + Cells.col(2 * k + 1) + "$" + (t.integers("N")[k] + 1);
+        String dev = "Deviations!$" + Cells.col(k) + "$2:$" + Cells.col(k) + "$" + (t.integers("N")[k] + 1);
         String n = "$C" + row;
         String latest = "$D" + row;
         String prev = "$E" + row;
@@ -129,13 +155,13 @@ final class IndicatorsBook {
         f[1] = !t.isNull("PCT_CHANGE", k) ? "(" + latest + "-" + prev + ")/ABS(" + prev + ")*100" : null;
         f[2] = !t.isNull("CAGR", k) ? "((" + latest + "/INDEX(" + val + ",MATCH(INDEX(" + yrs + "," + n + ")-$B$1," + yrs + ",0)))^(1/$B$1)-1)*100" : null;
         f[3] = "AVERAGE(" + val + ")";
-        f[4] = !t.isNull("STDEV", k) ? "SQRT(SUMPRODUCT((" + val + "-$I" + row + ")^2)/(" + n + "-1))" : null;
+        f[4] = !t.isNull("STDEV", k) ? "SQRT(SUM(" + dev + ")/(" + n + "-1))" : null;
         f[5] = !t.isNull("Z_SCORE", k) ? "(" + latest + "-$I" + row + ")/$J" + row : null;
         for (int i = 0; i < 6; i++) {
             if (f[i] != null) {
-                main.formula(5 + i, f[i], t.numbers(SERIES[i])[k], "decimal");
+                main.formula(5 + i, f[i], t.numbers(SERIES.get(i))[k], "decimal");
                 if (k == 0) {
-                    wb.name("OUT_SERIES_" + SERIES[i], main.name(), "$" + Cells.col(5 + i) + "$" + first);
+                    wb.name("OUT_SERIES_" + SERIES.get(i), main.name(), "$" + Cells.col(5 + i) + "$" + first);
                 }
             }
         }

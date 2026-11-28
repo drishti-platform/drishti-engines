@@ -24,7 +24,7 @@ inputs:
     scope-columns: [ ECONOMY ]
     mode: session
 params:
-  years: { type: int, default: 5, min: 1, max: 100, label: Years of growth, help: The number of years the compound annual growth runs over, back from each series' latest year. }
+  years: { type: int, default: 5, min: 1, max: 100, label: Years of growth, help: The number of years the compound annual growth runs over (counted back from the latest year of each series). }
   indicator: { type: text, default: "", label: Indicator, help: One indicator by its name; empty for every indicator. }
 outputs:
   series:
