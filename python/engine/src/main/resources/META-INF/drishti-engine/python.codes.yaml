@@ -1,0 +1,24 @@
+# Drishti Engines · first-party engines by contract.
+#
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>.
+# All rights reserved.
+#
+# PROPRIETARY AND CONFIDENTIAL.
+#
+# This file is the confidential and proprietary property of Ashutosh Sinha.
+# Unauthorised copying, use, modification, distribution or disclosure of this
+# file, via any medium, is strictly prohibited except with the express prior
+# written permission of the copyright holder.
+#
+# See the LICENSE file in the root of this repository for the full terms.
+codes:
+  - { code: PYT-1001, kind: REFUSED, meaning: "The named code item is not among the approved items." }
+  - { code: PYT-1003, kind: REFUSED, meaning: "The text of an item does not hash to its approved hash: it is not run." }
+  - { code: PYT-2001, kind: FAILED, meaning: "The author's code failed; its own traceback is in the detail." }
+  - { code: PYT-2002, kind: REFUSED, meaning: "The code is not valid for the interface (does not compile, no entry, a forbidden import)." }
+  - { code: PYT-2010, kind: LIMIT, meaning: "A frame is over the engine's row limit." }
+  - { code: PYT-2072, kind: LIMIT, meaning: "A limit of the run was hit: memory, CPU time, wall time, the size of the result, groups." }
+  - { code: PYT-2073, kind: NOT_PERMITTED, meaning: "The sandbox refused something the code tried (network, files outside the folder, a process, a package not approved)." }
+  - { code: PYT-3001, kind: UNAVAILABLE, meaning: "Python could not be started on this machine, or the strict sandbox is not available." }
+  - { code: PYT-4001, kind: REFUSED, meaning: "A request names an output or a parameter the engine does not have, or asks an output of the wrong interface." }
+  - { code: PYT-4002, kind: REFUSED, meaning: "The code or the engine refused the request in words." }
