@@ -45,7 +45,7 @@ public final class QueryEngine implements Engine {
     static final String ID = "query";
 
     private volatile EngineContext context;
-    private volatile EngineMeter meter = new EngineMeter(java.time.Clock.systemUTC());
+    private volatile EngineMeter meter = EngineMeter.unstarted();
     private volatile LifecycleState lifecycle = LifecycleState.NEW;
     private volatile Settings settings;
 

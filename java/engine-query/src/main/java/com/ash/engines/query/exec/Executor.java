@@ -121,7 +121,27 @@ public final class Executor {
                 return false;
             }
         }
-        return true;
+        boolean[] differs = {false};
+        for (Agg a : aggs) {
+            for (Ast x : new Ast[] {a.arg(), a.arg2(), a.where()}) {
+                if (x != null) {
+                    x.walk(n -> differs[0] |= hostReadsDifferently(n));
+                }
+            }
+        }
+        if (plan.where() != null) {
+            plan.where().walk(n -> differs[0] |= hostReadsDifferently(n));
+        }
+        return !differs[0];
+    }
+
+    /**
+     * A construct the host's evaluator does not read as this engine does, so a plan holding it is answered here and not by the host:
+     * {@code not} (a missing value makes the comparison under it unknown, and not of unknown is unknown, so the row stays out; the host's
+     * evaluator keeps it) and {@code %} (the remainder takes the divisor's sign, as the recorded answers do; the host's is truncated).
+     */
+    private static boolean hostReadsDifferently(Ast n) {
+        return n instanceof Ast.Unary u && "!".equals(u.op()) || n instanceof Ast.Binary b && "%".equals(b.op());
     }
 
     /** Computes the units' cells. {@code visibility}: the caller's rows of the table, as the host gave them. */

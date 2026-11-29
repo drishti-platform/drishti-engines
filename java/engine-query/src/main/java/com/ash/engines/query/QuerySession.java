@@ -224,12 +224,11 @@ final class QuerySession implements Session, Explaining {
         Map<String, String> dims = new TreeMap<>(snapshot.dimensions());
         dims.put("date", String.valueOf(against));
         var peer = context.peer(Snapshot.of(dims));
-        Table there = null;
-        if (peer.isPresent()) {
-            Answer other = peer.get().ask("cells", p, request, control);
-            there = other.table("cells");
+        if (peer.isEmpty()) {
+            throw new EngineException("QRY-3004", Kind.UNAVAILABLE, "the host offers no answer at " + against + ": changes needs this engine asked at the other date");
         }
-        return Tabling.changes(schema("changes"), String.valueOf(split), here, there);
+        Answer other = peer.get().ask("cells", p, request, control);
+        return Tabling.changes(schema("changes"), String.valueOf(split), here, other.table("cells"));
     }
 
     @Override

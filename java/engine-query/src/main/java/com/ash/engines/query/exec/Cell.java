@@ -138,14 +138,13 @@ public final class Cell {
                     return (double) m.size();
                 }
                 BigDecimal s = BigDecimal.ZERO;
-                int n = 0;
                 for (TreeSet<Double> vs : m.values()) {
                     for (double v : vs) {                            // each distinct (parent, value) once
                         s = s.add(new BigDecimal(v));
-                        n++;
                     }
                 }
-                return a.fn() == Agg.Fn.SUM_ONCE ? s.doubleValue() : s.doubleValue() / n;
+                // avg_once: the once-summed total per parent (the recorded answers of Drishti's SQL path: sum_once / distinct parents)
+                return a.fn() == Agg.Fn.SUM_ONCE ? s.doubleValue() : s.doubleValue() / m.size();
             }
             case FIRST -> {
                 return Eval.plain(((Object[]) state)[1]);

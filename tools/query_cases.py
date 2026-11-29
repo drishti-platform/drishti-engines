@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "java" / "engine-query"
 PARITY = MODULE / "tck" / "parity" / "formula-parity"
-CASES = MODULE / "tck" / "cases" / "query" / "formula-parity.yaml"
+CASES = MODULE / "tck" / "cases" / "query"
 SOURCE = "compute/drishti-bicompute/src/test/resources/formula-parity"
 
 REGIONS = ["AMERICAS", "APAC", "EMEA"]
@@ -129,15 +129,37 @@ def flow(m):
     return "{ " + ", ".join("%s: %s" % (k, scalar(v)) for k, v in m.items()) + " }"
 
 
+def topic(formula, asked):
+    """The topic a formula is filed under: one case file per topic keeps every file under the line cap."""
+    if re.search(r"distinct|_once", asked):
+        return "distinct"
+    if "where" in asked or " in [" in asked or "not " in asked:
+        return "filters"
+    if re.search(r"\b(round|coalesce|greatest|least|ratio|sign|sqrt|ln|log10|exp|ceiling|floor|power|variance|variance_pop|stddev_pop)\(|\*\*|//|%|\bif\b|\?", asked):
+        return "maths"
+    return "ratios"
+
+
 def write(rows, entries, answers):
-    lines = [HEADER, "# Written by tools/query_cases.py from Drishti's formula-parity corpus and answers.json (PivotFormulaParityTest): do not edit.\n",
-             "suite: query/formula-parity\n", "engine: query\n", 'since: "0.1"\n',
-             "description: Every formula of Drishti's pivot formula parity corpus over regions by desks with every total, against the answers recorded on the old parser.\n",
-             "given:\n", "  snapshot: { date: \"2026-10-30\" }\n", "  inputs:\n", "    tables:\n", "      tables:\n", "        trades:\n", "          rows:\n"]
-    for r in rows:
-        lines.append("            - " + flow(r) + "\n")
-    lines.append("cases:\n")
+    groups = {}
     for n, (formula, asked) in enumerate(entries):
+        groups.setdefault(topic(formula, asked), []).append((n, formula, asked))
+    CASES.mkdir(parents=True, exist_ok=True)
+    for old in CASES.glob("formula-parity*.yaml"):
+        old.unlink()
+    for name, members in sorted(groups.items()):
+        write_one(name, members, rows, answers)
+    return {k: len(v) for k, v in sorted(groups.items())}
+
+
+def write_one(name, members, rows, answers):
+    lines = [HEADER, "# Written by tools/query_cases.py from Drishti's formula-parity corpus and answers.json (PivotFormulaParityTest): do not edit.\n",
+             "suite: query/formula-parity-%s\n" % name, "engine: query\n", 'since: "0.1"\n',
+             "description: The %s formulas of Drishti's pivot formula parity corpus over regions by desks with every total, against the answers recorded on the old parser.\n" % name,
+             "given:\n", "  snapshot: { date: \"2026-10-30\" }\n", "  inputs:\n", "    tables:\n", "      tables:\n", "        trades:\n", "          rows: [ " + ", ".join(flow(r) for r in rows) + " ]\n"]
+    # the fixture's 3000 rows are ONE line of a flow list: the kit's reader takes a list of maps on a line, not over several, and 3000 lines alone would be over the 2500-line cap
+    lines.append("cases:\n")
+    for k, (n, formula, asked) in enumerate(members):
         want = answers[formula]["sql"]
         cells = []
         for key, value in want.items():
@@ -146,7 +168,7 @@ def write(rows, entries, answers):
         cells.sort(key=lambda c: (c[0], c[1]))
         lines.append("  - id: f%02d\n" % (n + 1))
         lines.append("    source: %s\n" % json.dumps("Drishti formula-parity answers.json, SQL path: " + formula))
-        if n == 0:
+        if k == 0:
             lines.append("    reference: true\n")
         view = {"source": "trades", "rows": ["REGION"], "columns": ["DESK"], "values": [{"measure": asked, "as": "F"}]}
         lines.append("    request: { outputs: [ cells ], params: { view: %s }, visibility: all, seed: 0 }\n" % json.dumps(view))
@@ -154,8 +176,7 @@ def write(rows, entries, answers):
                      "          columns: [ ROW, COLUMN, VALUE, NUMBER ]\n          rows:\n")
         for row, col, value in cells:
             lines.append("            - [ %s, %s, F, %s ]\n" % (json.dumps(row), json.dumps(col), scalar(value)))
-    CASES.parent.mkdir(parents=True, exist_ok=True)
-    CASES.write_text("".join(lines), encoding="utf-8")
+    (CASES / ("formula-parity-%s.yaml" % name)).write_text("".join(lines), encoding="utf-8")
 
 
 def main():
@@ -171,8 +192,8 @@ def main():
     missing = [f for f, _ in entries if f not in answers]
     if missing:
         raise SystemExit("formulas without a recorded answer: %s" % missing)
-    write(fixture(), entries, answers)
-    print("%d cases, %d fixture rows -> %s" % (len(entries), ROWS, CASES.relative_to(ROOT)))
+    counts = write(fixture(), entries, answers)
+    print("%d cases, %d fixture rows -> %s %s" % (len(entries), ROWS, CASES.relative_to(ROOT), counts))
 
 
 if __name__ == "__main__":

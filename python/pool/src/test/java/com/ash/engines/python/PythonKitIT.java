@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ash.engine.tck.KitRun;
 import java.nio.file.Path;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 /** The kit on the python engine, its cases recorded from Drishti's tests, over a real worker on the Python the operator provides. */
@@ -29,5 +30,11 @@ class PythonKitIT {
         KitRun.Report report = KitRun.type(PythonKitEngine.class,
                 new KitRun.Settings(Path.of(System.getProperty("engine.cases")), Path.of(System.getProperty("engine.kit.out")), null, null));
         assertThat(report.failures()).isEmpty();
+    }
+
+    @AfterAll
+    static void reopenWhatTheWorkerPackageClosed() {
+        Writable.tree(Path.of(System.getProperty("engine.kit.out")));
+        Writable.tree(Path.of(System.getProperty("java.io.tmpdir")));
     }
 }

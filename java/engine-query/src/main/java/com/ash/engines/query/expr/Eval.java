@@ -59,11 +59,14 @@ public final class Eval {
                 yield out;
             }
             case Ast.Unary u -> {
+                if ("!".equals(u.op()) && unknownComparison(u.operand())) {
+                    yield null;                      // not of a comparison with a missing value is unknown, so the row stays out (SQL's rule, and the recorded answers')
+                }
                 Object v = eval(u.operand());
                 if ("-".equals(u.op())) {
                     yield v == null ? null : -number(v);
                 }
-                yield !truthy(v);
+                yield v == null ? null : (Object) !truthy(v);
             }
             case Ast.Binary b -> binary(b);
             case Ast.In in -> {
@@ -132,13 +135,24 @@ public final class Eval {
             case "-" -> l - r;
             case "*" -> l * r;
             case "/" -> r == 0 ? null : l / r;
-            case "%" -> r == 0 ? null : l % r;
+            case "%" -> r == 0 ? null : floorMod(l, r);
             case "<" -> l < r;
             case "<=" -> l <= r;
             case ">" -> l > r;
             case ">=" -> l >= r;
             default -> throw new IllegalArgumentException("an operator that is not known: " + b.op());
         };
+    }
+
+    /** True when {@code a} is an ordering comparison one of whose sides has no value. */
+    private boolean unknownComparison(Ast a) {
+        return a instanceof Ast.Binary b && Set.of("<", "<=", ">", ">=").contains(b.op()) && (eval(b.left()) == null || eval(b.right()) == null);
+    }
+
+    /** The remainder as Python and SQL's MOD write it: the sign of the divisor. */
+    private static double floorMod(double l, double r) {
+        double m = l % r;
+        return m != 0 && (m < 0) != (r < 0) ? m + r : m;
     }
 
     private Object scalar(Ast.Call c) {

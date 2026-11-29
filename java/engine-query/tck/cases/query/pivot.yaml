@@ -176,6 +176,17 @@ cases:
     request: { outputs: [ cells ], params: { view: { source: trades, values: [ "sum(MTM)" ] } }, visibility: all, seed: 0 }
     expect: { status: not-found, missing: [ { input: "tables:trades", columns: [ MTM ], outputs: [ cells ] } ] }
 
+  - id: the-table-is-not-supplied
+    source: "section 8.2: the required input is absent altogether; the answer names it"
+    given: { inputs: { tables: absent } }
+    request: { outputs: [ cells ], params: { view: { source: trades, values: [ "count()" ] } }, visibility: all, seed: 0 }
+    expect: { status: not-found, missing: [ { input: "tables:trades", outputs: [ cells ] } ] }
+
+  - id: changes-without-the-other-date
+    source: "the descriptor: changes asks this engine at the other date through the host; a host that offers none gets a refusal in words, never half a change"
+    request: { outputs: [ changes ], params: { view: { source: trades, rows: [ REGION ], values: [ { measure: "sum(PNL)", as: P } ] }, against: "2026-03-30", split-by: DESK }, visibility: all, seed: 0 }
+    expect: { refused: QRY-3004 }
+
   - id: no-document
     source: "QUERY_ENGINE.md section 9: QRY-1001"
     request: { outputs: [ cells ], params: {}, visibility: all, seed: 0 }

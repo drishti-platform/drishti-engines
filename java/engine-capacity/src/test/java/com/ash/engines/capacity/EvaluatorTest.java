@@ -58,7 +58,8 @@ class EvaluatorTest {
     void aNumberIsWrittenAsTheWorkbookWritesIt() {
         assertThat(Evaluator.number(12345678.0)).isEqualTo("12345678");
         assertThat(Evaluator.number(0.1)).isEqualTo("0.1");
-        assertThat(Evaluator.number(1e-5)).isEqualTo("1e-05");
+        assertThat(Evaluator.number(1e-5)).isEqualTo("0.00001");
+        assertThat(Evaluator.number(1e-7)).isEqualTo("1e-07");
         assertThat(Evaluator.number(1.5e-7)).isEqualTo("1.5e-07");
         assertThat(Evaluator.number(1.5e21)).isEqualTo("1.5e+21");
         assertThat(Evaluator.number(123.456)).isEqualTo("123.456");

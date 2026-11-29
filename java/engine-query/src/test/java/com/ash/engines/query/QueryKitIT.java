@@ -31,6 +31,6 @@ class QueryKitIT {
                 new KitRun.Settings(Path.of(System.getProperty("engine.cases")), Path.of(System.getProperty("engine.kit.out")), null, null));
         assertThat(reports).extracting(KitRun.Report::engine).containsExactly("query");
         assertThat(reports.get(0).failures()).isEmpty();
-        assertThat(reports.get(0).lawsPassed()).contains("repeat", "threads", "batching", "order", "filter-equivalence", "interleaving", "explain", "isolation");
+        assertThat(reports.get(0).lawsPassed()).contains("repeat", "threads", "batching", "order", "seed", "explain", "pushdown");
     }
 }

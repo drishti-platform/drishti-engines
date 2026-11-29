@@ -139,20 +139,33 @@ public final class CellExplainer {
         return switch (g.fn()) {
             case SUM -> {
                 given.put("rest", rest.doubleValue());
-                yield Steps.of(name, words + more, "sum($.rows, 'v') + $.rest", given, a.figure());
+                given.put("restCount", restCount);
+                // a sum over no values is no figure (not 0): the formula says so
+                yield Steps.of(name, words + more, "(count($.rows) + $.restCount) == 0 ? null : sum($.rows, 'v') + $.rest", given, a.figure());
             }
             case COUNT -> {
                 given.put("rest", restCount);
                 yield Steps.of(name, words + more, "count($.rows) + $.rest", given, a.figure());
             }
-            case MIN -> Steps.of(name, words + (restCount > 0 ? "; the " + list.size() + " smallest values shown" : ""), "min($.rows, 'v')", given, a.figure());
-            case MAX -> Steps.of(name, words + (restCount > 0 ? "; the " + list.size() + " largest values shown" : ""), "max($.rows, 'v')", given, a.figure());
+            case MIN -> Steps.of(name, words + (restCount > 0 ? "; the " + list.size() + " smallest values shown" : ""), "min($.values)", extremes(list), a.figure());
+            case MAX -> Steps.of(name, words + (restCount > 0 ? "; the " + list.size() + " largest values shown" : ""), "max($.values)", extremes(list), a.figure());
             default -> {
                 given.put("rest", rest.doubleValue());
                 given.put("restCount", restCount);
                 yield Steps.of(name, words + more, "(sum($.rows, 'v') + $.rest) / (count($.rows) + $.restCount)", given, a.figure());
             }
         };
+    }
+
+    /** The shown values as one plain list: {@code min} and {@code max} over a list take the list's own elements (two arguments are the old spelling of least and greatest). */
+    private static Map<String, Object> extremes(List<Map<String, Object>> shownRows) {
+        List<Object> values = new ArrayList<>();
+        for (Map<String, Object> r : shownRows) {
+            values.add(r.get("v"));
+        }
+        Map<String, Object> given = new LinkedHashMap<>();
+        given.put("values", values);
+        return given;
     }
 
     /** The formula with each aggregate (and each {@code calc} around one) replaced by its step, in the order the aggregates were read. */
@@ -162,6 +175,11 @@ public final class CellExplainer {
         }
         if (f instanceof Ast.Call c && Agg.Fn.named(c.name()) != null) {
             return new Ast.Ref("step.a" + next[0]++);
+        }
+        if (f instanceof Ast.Call c && "ratio".equals(c.name()) && c.args().size() == 2) {      // ratio is this engine's: the formula over steps is its definition (null when the divisor is 0)
+            Ast over = replace(c.args().get(0), next);
+            Ast by = replace(c.args().get(1), next);
+            return new Ast.Ternary(new Ast.Binary("==", by, new Ast.Num(0, true)), new Ast.Null(), new Ast.Binary("/", over, by));
         }
         return switch (f) {
             case Ast.Call c -> {

@@ -46,7 +46,7 @@ public final class CapacityEngine implements Engine {
     private volatile EngineContext context;
     private volatile Planner planner;
     private volatile LifecycleState lifecycle = LifecycleState.NEW;
-    private volatile EngineMeter meter = new EngineMeter(java.time.Clock.systemUTC());
+    private volatile EngineMeter meter = EngineMeter.unstarted();
 
     @Override
     public Descriptor descriptor() {

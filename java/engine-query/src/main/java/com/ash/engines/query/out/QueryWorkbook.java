@@ -35,11 +35,11 @@ import java.util.SortedMap;
 /**
  * The formula workbook of an answer: {@code Data} holds the table's rows the plan reads (values only, a column {@code _ROW} of ones
  * for counts), {@code Main} one row per cell with its figure as a formula over {@code Data} ({@code SUMIFS}, {@code COUNTIFS},
- * {@code MINIFS}, {@code MAXIFS}, {@code AVERAGEIFS} on the cell's coordinates, and the value's formula in Excel's words), and the
+ * {@code SUMIFS} over the rows that are not empty, on the cell's coordinates, and the value's formula in Excel's words), and the
  * defined name {@code OUT_CELLS_NUMBER} on the first cell.
  *
  * <p>Draft 1 translates values made of {@code sum}, {@code count}, {@code min}, {@code max}, {@code avg} of a field without their own
- * condition, arithmetic and {@code abs}, {@code sqrt}, {@code power}, {@code round}, {@code ln}, {@code exp}, over cells whose
+ * condition, arithmetic and {@code abs}, {@code sqrt}, {@code power}, {@code exp}, over cells whose
  * dimensions are plain columns; any other cell is written as its value (listed in QUERY_ENGINE.md section 11 as work).
  */
 public final class QueryWorkbook {
@@ -78,9 +78,23 @@ public final class QueryWorkbook {
             Sheet main = wb.sheet("Main");
             main.row(1).text(0, "ROW", "header").text(1, "COLUMN", "header").text(2, "VALUE", "header").text(3, "NUMBER", "header");
             int r = 1;
+            // the rows in the order of the cells table (ROW, COLUMN, VALUE), so the defined name on the first cell is the table's first figure
+            List<Object[]> entries = new ArrayList<>();
             for (Answering.Node rn : built.rows()) {
                 for (Answering.Node cn : built.columns()) {
                     for (Plan.Value v : plan.values()) {
+                        entries.add(new Object[] {rn, cn, v});
+                    }
+                }
+            }
+            entries.sort(java.util.Comparator.<Object[], String>comparing(e -> ((Answering.Node) e[0]).key())
+                    .thenComparing(e -> ((Answering.Node) e[1]).key()).thenComparing(e -> ((Plan.Value) e[2]).label()));
+            {
+                for (Object[] entry : entries) {
+                    {
+                        Answering.Node rn = (Answering.Node) entry[0];
+                        Answering.Node cn = (Answering.Node) entry[1];
+                        Plan.Value v = (Plan.Value) entry[2];
                         Answering.Figure f = built.cell(rn.key(), cn.key(), v.label());
                         if (f == null) {
                             continue;
@@ -111,6 +125,7 @@ public final class QueryWorkbook {
         SortedMap<String, String> coords = Keys.read(r.key());
         coords.putAll(Keys.read(c.key()));
         StringBuilder crit = new StringBuilder();
+        StringBuilder rowsOf = new StringBuilder();           // the same cell's rows as factors of a SUMPRODUCT
         for (Map.Entry<String, String> e : coords.entrySet()) {
             Plan.Dim d = plan.dim(e.getKey());
             if (d == null || !d.column() || !fields.contains(d.field())) {
@@ -119,8 +134,10 @@ public final class QueryWorkbook {
             String m = e.getValue();
             crit.append(", ").append(range(fields.indexOf(d.field()), last)).append(", ")
                     .append(Plan.BLANK.equals(m) ? "\"=\"" : "\"" + m.replace("\"", "\"\"") + "\"");
+            rowsOf.append("*(").append(range(fields.indexOf(d.field()), last)).append("=")
+                    .append(Plan.BLANK.equals(m) ? "\"\"" : "\"" + m.replace("\"", "\"\"") + "\"").append(")");
         }
-        return translate(f, crit.toString(), fields, last);
+        return translate(f, crit.toString() + "\u0000" + rowsOf, fields, last);
     }
 
     private String translate(Ast f, String crit, List<String> fields, int last) {
@@ -136,7 +153,7 @@ public final class QueryWorkbook {
                 yield l == null || rr == null ? null : "(" + l + b.op() + rr + ")";
             }
             case Ast.Call call when Agg.Fn.named(call.name()) != null -> aggregate(Agg.of(call, null), crit, fields, last);
-            case Ast.Call call when List.of("abs", "sqrt", "power", "round", "ln", "exp").contains(call.name()) -> {
+            case Ast.Call call when List.of("abs", "sqrt", "power", "exp").contains(call.name()) -> {
                 List<String> args = new ArrayList<>();
                 for (Ast a : call.args()) {
                     String x = translate(a, crit, fields, last);
@@ -145,16 +162,20 @@ public final class QueryWorkbook {
                     }
                     args.add(x);
                 }
-                yield call.name().toUpperCase(java.util.Locale.ROOT) + "(" + String.join(",", args) + ")";
+                // the operator for power: POWER is outside the common set the workbook writer accepts (and so are ROUND and LN: those cells are written as their values)
+                yield "power".equals(call.name()) ? "(" + args.get(0) + "^" + args.get(1) + ")"
+                        : call.name().toUpperCase(java.util.Locale.ROOT) + "(" + String.join(",", args) + ")";
             }
             default -> null;
         };
     }
 
-    private String aggregate(Agg a, String crit, List<String> fields, int last) {
+    private String aggregate(Agg a, String both, List<String> fields, int last) {
         if (a.where() != null) {
             return null;
         }
+        String crit = both.substring(0, both.indexOf('\u0000'));
+        String rowsOf = both.substring(both.indexOf('\u0000') + 1);
         String ones = range(fields.size(), last);
         if (a.fn() == Agg.Fn.COUNT && a.arg() == null) {
             return crit.isEmpty() ? "SUM(" + ones + ")" : "SUMIFS(" + ones + crit + ")";
@@ -165,10 +186,11 @@ public final class QueryWorkbook {
         String x = range(fields.indexOf(ref.name()), last);
         return switch (a.fn()) {
             case SUM -> crit.isEmpty() ? "SUM(" + x + ")" : "SUMIFS(" + x + crit + ")";
-            case COUNT -> "COUNTIFS(" + x + ", \"<>\"" + crit + ")";
-            case MIN -> crit.isEmpty() ? "MIN(" + x + ")" : "MINIFS(" + x + crit + ")";
-            case MAX -> crit.isEmpty() ? "MAX(" + x + ")" : "MAXIFS(" + x + crit + ")";
-            case AVG -> crit.isEmpty() ? "AVERAGE(" + x + ")" : "AVERAGEIFS(" + x + crit + ")";
+            // COUNTIFS and AVERAGEIFS are outside the common set: the rows with a number are counted by SUMPRODUCT
+            case COUNT -> crit.isEmpty() ? "COUNT(" + x + ")" : "SUMPRODUCT(ISNUMBER(" + x + ")" + rowsOf + ")";
+            case MIN -> crit.isEmpty() ? "MIN(" + x + ")" : null;               // MINIFS and MAXIFS are outside the Excel, LibreOffice and Sheets common set: such a cell is written as its value
+            case MAX -> crit.isEmpty() ? "MAX(" + x + ")" : null;
+            case AVG -> crit.isEmpty() ? "AVERAGE(" + x + ")" : "(SUMIFS(" + x + crit + ")/SUMPRODUCT(ISNUMBER(" + x + ")" + rowsOf + "))";
             default -> null;
         };
     }

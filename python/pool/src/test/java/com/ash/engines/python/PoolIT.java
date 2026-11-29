@@ -53,6 +53,7 @@ class PoolIT {
     void down() {
         pool.close();
         pool.close();                                        // idempotent
+        Writable.tree(work);
     }
 
     private PoolResult ask(String kind, Map<String, Object> params) {

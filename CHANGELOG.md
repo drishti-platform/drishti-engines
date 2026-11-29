@@ -19,5 +19,12 @@
   subtotals as their own units, top N with Others, `calc`, `share_of`, time windows, calculation groups, show-as, money at given rates;
   tidy `cells` and `members`, `changes` through `peer`; explanations and a formula workbook; `exact-path`; kit cases recorded from
   Drishti's formula-parity answers and hand cases. Design: `docs/QUERY_ENGINE.md`.
+* The python engine (`python/`) is a module of the `java/` reactor, under the same guards; the pool's kit work folders are made writable
+  after the run so `mvn clean` works; the worker that breaks the wire protocol (`ENG-7002`) is shown in `WireTest`.
+* `engine-capacity` and `engine-query` built and kit-green: the meter starts unstarted (no system clock); the query kit's formula-parity
+  cases are split by topic (four files under the line cap, the 76 cases kept; `tools/query_cases.py` writes them); `not` of a comparison
+  with a missing value is unknown, `%` takes the divisor's sign, `avg_once` is the once-summed total per parent (the recorded answers); a
+  plan holding `not` or `%` is answered here, not pushed to the host; workbook formulas use only the writer's common set; `changes`
+  refuses (`QRY-3004`) when the host offers no answer at the other date; `query.codes.yaml` lists the own codes.
 * Every engine implements the lifecycle (`init`, `start`, `suspend`, `resume`, `shutdown`), `health()` and `stats()`.
 * Guards: header and file cap, launchers, names no host, no mutable statics, the shape of an engine module.

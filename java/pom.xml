@@ -27,6 +27,7 @@
     <module>engine-genomics-workbench</module>
     <module>engine-indicators</module>
     <module>engine-query</module>
+    <module>../python</module>
     <module>engines-guards</module>
   </modules>
 
