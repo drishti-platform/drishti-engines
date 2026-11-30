@@ -17,7 +17,7 @@
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <engine.version>0.1.0-SNAPSHOT</engine.version>
+    <engine.version>0.2.0-SNAPSHOT</engine.version>
     <arrow.version>19.0.0</arrow.version>
     <drishti.tools.version>1.1.0</drishti.tools.version>
   </properties>
