@@ -16,16 +16,9 @@
 package com.ash.engines.genomics;
 
 import com.ash.engine.Control;
+import com.ash.engine.EngineBase;
 import com.ash.engine.Descriptor;
-import com.ash.engine.Descriptors;
-import com.ash.engine.Engine;
-import com.ash.engine.EngineContext;
 import com.ash.engine.EngineException;
-import com.ash.engine.EngineException.Kind;
-import com.ash.engine.EngineMeter;
-import com.ash.engine.EngineStats;
-import com.ash.engine.Health;
-import com.ash.engine.LifecycleState;
 import com.ash.engine.Filter;
 import com.ash.engine.InputTable;
 import com.ash.engine.Inputs;
@@ -43,51 +36,17 @@ import java.util.Map;
  * call, copy-number, protein and design contracts once; every request is computed within the rows its visibility lets through (by sample),
  * so one session serves every viewer. A table that is not there is an answer (NOT_FOUND with its name), never an error.
  */
-public final class GenomicsEngine implements Engine {
+public final class GenomicsEngine extends EngineBase {
 
     static final String ID = "genomics-workbench";
 
-    /** Read and parsed once for the life of the class: the descriptor is immutable, and every request asks for its tables' schemas. */
-    private static final Descriptor DESCRIPTOR = Descriptors.of(GenomicsEngine.class, ID);
-
-    private volatile EngineContext context;
-    private volatile LifecycleState lifecycle = LifecycleState.NEW;
-    private volatile EngineMeter meter = EngineMeter.unstarted();
-
-    @Override
-    public Descriptor descriptor() {
-        return DESCRIPTOR;
-    }
-
-    @Override
-    public void init(EngineContext context) {
-        this.context = context;
-        this.meter = new EngineMeter(context.clock());
-        this.lifecycle = LifecycleState.INITIALISED;
-    }
-
-    /** Nothing to start: the engine holds no thread, timer or connection; sessions read their rows when they open. */
-    @Override
-    public void start() {
-        lifecycle = LifecycleState.RUNNING;
-    }
-
-    /** While suspended no new session opens; open sessions still answer from the rows they hold. */
-    @Override
-    public void suspend() {
-        lifecycle = LifecycleState.SUSPENDED;
-    }
-
-    @Override
-    public void resume() {
-        lifecycle = LifecycleState.RUNNING;
+    public GenomicsEngine() {
+        super(ID);
     }
 
     @Override
     public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-        if (!lifecycle.serving()) {
-            throw new EngineException("ENG-5020", Kind.REFUSED, "the genomics workbench is " + (lifecycle == LifecycleState.SUSPENDED ? "suspended" : "not running") + "; no session opens");
-        }
+        requireServing();
         Descriptor d = descriptor();
         Map<String, List<V.Row>> tables = new LinkedHashMap<>();
         Map<String, List<String>> lacking = new LinkedHashMap<>();
@@ -107,7 +66,7 @@ public final class GenomicsEngine implements Engine {
                     continue;
                 }
                 long per = d.limits().perRowBytes().getOrDefault(e.getKey(), 200L);
-                holds.add(context.memory().reserve(Math.max(t.rows(), 0) * per + 4_096, e.getKey()));
+                holds.add(context().memory().reserve(Math.max(t.rows(), 0) * per + 4_096, e.getKey()));
                 List<V.Row> rows = new ArrayList<>();
                 t.scan(new Scan(cols, Filter.ALL, 4_096), b -> {
                     control.check();
@@ -120,22 +79,6 @@ public final class GenomicsEngine implements Engine {
             holds.forEach(MemoryBudget.Reservation::close);
             throw ex;
         }
-        return new GenomicsSession(context, meter, d, snapshot, tables, lacking, bytes, holds);
-    }
-
-    @Override
-    public Health health() {
-        return Health.of(lifecycle, meter.snapshot().takenAt());
-    }
-
-    @Override
-    public EngineStats stats() {
-        return meter.snapshot();
-    }
-
-    @Override
-    public void shutdown() {
-        lifecycle = LifecycleState.SHUTDOWN;
-        context = null;
+        return new GenomicsSession(context(), meter(), d, snapshot, tables, lacking, bytes, holds);
     }
 }

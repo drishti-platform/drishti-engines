@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Proprietary: see LICENSE.
 name: python
 summary: The platform python engine (EN-54): one engine on one process pool for every approved Python (measures, columns, transforms, visuals, notebook cells, custom aggregates); replaces Drishti's python, pivot-fn and reactive pools.
-status: 0.1.0-SNAPSHOT, unbuilt (front-load for combined i8)
+status: 0.1.0-SNAPSHOT, built in the Java reactor; passes its kit and the repository guards
 modules: [engine (descriptor + worker package, no Java class), pool (host-side pool manager and binding), worker (Python package engine_python, tests)]
 lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume() cheap, shutdown() idempotent, no process left
 ---
@@ -17,4 +17,4 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
   strict sandbox (no network, Landlock files; Linux), crash is `ENG-7001` and the next request gets a fresh worker.
 * Hand-over: Arrow IPC files in a per-request private scratch folder (worker has its own pure-Python codec).
 * Kit cases recorded from Drishti's tests: `engine/tck/cases/python/items.yaml`; worker tests in `worker/tests`.
-* Not built or run yet (a drill owns the machine). Because a JAR's kit scan forbids starting processes, the pool lives in `pool/`, not in the engine JAR.
+* Because a JAR's kit scan forbids starting processes, the pool lives in `pool/`, not in the engine JAR.

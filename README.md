@@ -3,13 +3,14 @@
 name: Drishti Engines
 summary: >-
   The first-party platform engines of the Drishti family, one Maven module and one JAR each: capacity (the capacity planner, no inputs),
-  genomics-workbench (the genomics showcase's computations) and indicators (derived economic figures). Each is a pure, deterministic,
-  explained function from contract tables to tables, with its descriptor (and the product id a licence grants) and its kit cases.
-status: 0.1.0-SNAPSHOT, milestone M2 of combined i8 (EN-50, EN-52, EN-55); genomics-workbench and indicators are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); capacity and query are written, not yet built
-coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query]}
+  genomics-workbench (the genomics showcase's computations), indicators (derived economic figures), query (the pivot and BI query engine)
+  and python (approved Python on one process pool). Each is a function from contract tables to tables with its descriptor (and the product
+  id a licence grants) and its kit cases, and each rides on the engine API's `EngineBase`.
+status: 0.1.0-SNAPSHOT on engine-api 0.2.0-SNAPSHOT; all five engines are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); python is in the Java reactor under the guards
+coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-python-pool]}
 java: 21
-modules: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-guards]
-depends-on: [engine-api (provided: drishti-engine develop), tools-xlsx 1.1.0 (provided: the workbook writer), engine-tck and engine-cli (test: the kit)]
+modules: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, python (engine, pool), engines-guards]
+depends-on: [engine-api 0.2.0-SNAPSHOT (provided: drishti-engine, branch i9b/health-api until released), tools-xlsx 1.1.0 (provided: the workbook writer), engine-tck and engine-cli (test: the kit)]
 commands: {build: "cd java && ./mvnw clean verify", kit: "java -jar engine-tck-<v>-cli.jar tck run --engine <jar> --cases <dir> --out <dir>"}
 consumers: [Drishti (the host, from H2): the base distribution includes these JARs in <home>/lib/engines]
 design: docs/plans/ENGINE_INTEGRATION_DESIGN.md in the Drishti repository (sections 2, 14 and the owner direction of 2026-11-22)
@@ -27,6 +28,7 @@ each JAR from its lib folder, checks the versions it was built against and the l
 | `capacity` | `engine-capacity` | `drishti-platform` | none (a calculator over parameters) | `figures`, `lines`, `catalogue` | the planner's three evaluators of one file (browser, `tools/sizing_planner.py`, the workbook template): one evaluator of `capacity/planner.yaml`, the explanation and the workbook generated from its steps (EN-55) |
 | `genomics-workbench` | `engine-genomics-workbench` | `drishti-genomics` | nine contracts of the genomics and protein packs | `summary`, `matrix-genes`, `matrix-cells`, `rounds`, `leaderboard` | `GenomicsBoard` and `ProteinBench` figures (summary, cohort matrix, activity by round, leaderboard) |
 | `indicators` | `engine-indicators` | `drishti-economy` | `economy/observation@1` (a flat observation kind) | `series`, `ranks` | nothing: the economy module computes no derived series today, so this is born as an engine |
+| `python` | `python/pool` (host side) and `python/engine` (descriptor and worker package) | `drishti-platform` | approved code (`code`, `platform/code-item@1`) and open frames | `measure`, `column`, `transform`, `visual`, `cell`, `function`, `check` | Drishti's python, pivot-function and reactive pools: one pool, fair queue, strict sandbox. The pool is host-side code (a JAR's kit scan forbids starting a process); see [python/README.md](python/README.md) |
 | `query` | `engine-query` | `drishti-platform` | one open input, `tables`: any table the request's document names, read as the caller | `cells`, `members`, `changes` | Drishti's two query stacks, the pivot core and the BI query engine (each with its own DuckDB), and derived kinds: one planner, one executor path through the host's grouped scan (EN-51). Design and E0 open points: [docs/QUERY_ENGINE.md](docs/QUERY_ENGINE.md) |
 
 ## Parity data
@@ -47,7 +49,7 @@ Each engine's kit cases carry answers recorded from the code it replaces, so par
 
 ## Build and run in the IDE
 
-JDK 21. Build the engine API first (`drishti-engine`, `develop`) so `engine-api`, `engine-tck` and `engine-cli` are in the local repository, then
+JDK 21. Build the engine API first (`drishti-engine`, version `0.2.0-SNAPSHOT`) so `engine-api`, `engine-tck` and `engine-cli` are in the local repository, then
 `cd java && ./mvnw clean verify`. IntelliJ launchers are in `run-configs/`, VS Code tasks of the same names in `drishti-engines.code-workspace`.
 
 ## Binding the two small engines
@@ -64,14 +66,18 @@ JDK 21. Build the engine API first (`drishti-engine`, `develop`) so `engine-api`
 
 ## Engine obligations
 
-Every engine here implements, besides `descriptor`, `session` and `notes`:
+Every engine here extends `com.ash.engine.EngineBase`, which writes once what an engine shares (specification 7.1, 7.4, 7.5):
 
-- the five lifecycle methods `init`, `start`, `suspend`, `resume`, `shutdown` (specification 7.1);
-- `Health health()`: UP, DEGRADED, DOWN or SUSPENDED, in agreement with the lifecycle state, reasons in words (7.4);
-- `EngineStats stats()`: requests asked/answered/refused/failed/cancelled, latency p50/p95/p99, rows and bytes in and out, cache hits and
-  misses, sessions open, queue depth, last activity, since start and a recent window (7.5). `EngineMeter` (engine-api) records them.
+- the five lifecycle methods `init`, `start`, `suspend`, `resume`, `shutdown`, with their transition rules (a call in a state that does not
+  allow it is `ENG-5020` and changes nothing; a hook that throws leaves the engine FAILED with its words);
+- `Health health()`: UP, DEGRADED, DOWN or SUSPENDED, always in agreement with the lifecycle state, one reason line per failed check;
+  an engine that can be impaired while running names why in `healthReasons()` (the python engine: its worker pool is not running);
+- `EngineStats stats()` from the one meter (requests asked/answered/refused/failed/cancelled, latency, rows and bytes, cache, sessions,
+  queue depth, last activity), and `requireServing()` for a session that is refused while suspended (`ENG-5023`) or not running.
 
-Both are cheap, never block and never do I/O. The kit's observability law proves them; an engine that fails it is not released. The same
-holds for every engine in drishti-risk.
+An engine writes only its own work: the hooks `onInit`, `onStart`, `onSuspend`, `onResume`, `onShutdown`, and its sessions. `health()` and
+`stats()` are cheap, never block and never do I/O. The kit's lifecycle and observability laws prove them; an engine that fails them is not
+released. The python binding takes its descriptor from the host (one class serves every engine written in Python), so it holds a base by
+composition; the kit's `PythonKitEngine` extends the base directly. The same holds for every engine in drishti-risk.
 
 Author: Ashutosh Sinha. Proprietary. All rights reserved (see [LICENSE](LICENSE)).

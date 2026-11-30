@@ -31,7 +31,9 @@ import org.junit.jupiter.api.Test;
 class EnginesOnTheBaseTest {
 
     private static final Pattern EXTENDS = Pattern.compile("class\\s+\\w+\\s+extends\\s+EngineBase\\b");
-    private static final Pattern REPLACED = Pattern.compile("LifecycleState\\s+lifecycle\\s*=|EngineMeter\\.unstarted\\(\\)|Health\\.of\\(|public\\s+(Health|EngineStats)\\s+(health|stats)\\(");
+    private static final Pattern REPLACED = Pattern.compile("LifecycleState\\s+lifecycle\\s*=|EngineMeter\\.unstarted\\(\\)|Health\\.of\\(");
+    /** The binding is an {@code Engine} that hands health and stats on to its base, so only the engine classes may not declare them. */
+    private static final Pattern OWN_HEALTH = Pattern.compile("public\\s+(Health|EngineStats)\\s+(health|stats)\\(");
 
     private static List<Path> engines() {
         List<Path> out = new ArrayList<>();
@@ -57,13 +59,15 @@ class EnginesOnTheBaseTest {
     @Test
     void noEngineKeepsWhatTheBaseReplaces() {
         List<String> out = new ArrayList<>();
-        List<Path> all = new ArrayList<>(engines());
-        all.add(Repo.ROOT.resolve("python/pool/src/main/java/com/ash/engines/python/PythonBinding.java"));
-        all.forEach(p -> {
-            if (REPLACED.matcher(Repo.read(p)).find()) {
+        engines().forEach(p -> {
+            if (REPLACED.matcher(Repo.read(p)).find() || OWN_HEALTH.matcher(Repo.read(p)).find()) {
                 out.add(Repo.rel(p));
             }
         });
+        Path binding = Repo.ROOT.resolve("python/pool/src/main/java/com/ash/engines/python/PythonBinding.java");
+        if (REPLACED.matcher(Repo.read(binding)).find()) {
+            out.add(Repo.rel(binding));
+        }
         assertEquals(List.of(), out, "engines that carry their own lifecycle, meter or health");
     }
 }

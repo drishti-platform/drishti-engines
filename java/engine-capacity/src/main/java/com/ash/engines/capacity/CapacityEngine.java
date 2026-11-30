@@ -15,17 +15,11 @@
  */
 package com.ash.engines.capacity;
 
-import com.ash.engine.Control;
-import com.ash.engine.Descriptor;
-import com.ash.engine.Descriptors;
-import com.ash.engine.Engine;
-import com.ash.engine.EngineMeter;
-import com.ash.engine.EngineStats;
-import com.ash.engine.Health;
-import com.ash.engine.LifecycleState;
+import com.ash.engine.EngineBase;
 import com.ash.engine.EngineContext;
 import com.ash.engine.EngineException;
 import com.ash.engine.EngineException.Kind;
+import com.ash.engine.Control;
 import com.ash.engine.Inputs;
 import com.ash.engine.Session;
 import com.ash.engine.Snapshot;
@@ -39,22 +33,19 @@ import java.util.Set;
  * explanation and the workbook are written from the same expression trees. The browser's, the command line's and the workbook's own
  * evaluators of the same file are not needed once a host runs this engine.
  */
-public final class CapacityEngine implements Engine {
+public final class CapacityEngine extends EngineBase {
 
     static final String ID = "capacity";
 
-    private volatile EngineContext context;
     private volatile Planner planner;
-    private volatile LifecycleState lifecycle = LifecycleState.NEW;
-    private volatile EngineMeter meter = EngineMeter.unstarted();
 
-    @Override
-    public Descriptor descriptor() {
-        return Descriptors.of(CapacityEngine.class, ID);
+    public CapacityEngine() {
+        super(ID);
     }
 
+    /** The planner is read here, and its inputs must be the descriptor's parameters: a mismatch fails the engine (ENG-1003), in words. */
     @Override
-    public void init(EngineContext context) throws EngineException {
+    protected void onInit(EngineContext context) throws EngineException {
         Planner p = Planner.builtIn(CapacityEngine.class);
         Set<String> declared = new LinkedHashSet<>(descriptor().params().keySet());
         Set<String> wanted = new LinkedHashSet<>();
@@ -63,35 +54,14 @@ public final class CapacityEngine implements Engine {
             throw new EngineException("ENG-1003", Kind.REFUSED,
                     "the descriptor's parameters and the planner's inputs differ; run tools/capacity_descriptor.py in the drishti-engines repository");
         }
-        this.context = context;
-        this.meter = new EngineMeter(context.clock());
         this.planner = p;
-        this.lifecycle = LifecycleState.INITIALISED;
-    }
-
-    /** Nothing to start: the planner is read at init and the engine holds no thread, timer or connection. */
-    @Override
-    public void start() {
-        lifecycle = LifecycleState.RUNNING;
     }
 
     /** While suspended no new session opens; asks of open sessions still answer (they hold nothing that changes). */
     @Override
-    public void suspend() {
-        lifecycle = LifecycleState.SUSPENDED;
-    }
-
-    @Override
-    public void resume() {
-        lifecycle = LifecycleState.RUNNING;
-    }
-
-    @Override
     public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-        if (!lifecycle.serving()) {
-            throw new EngineException("ENG-5020", Kind.REFUSED, "the capacity engine is " + (lifecycle == LifecycleState.SUSPENDED ? "suspended" : "not running") + "; no session opens");
-        }
-        return new CapacitySession(context, meter, planner, descriptor(), snapshot);
+        requireServing();
+        return new CapacitySession(context(), meter(), planner, descriptor(), snapshot);
     }
 
     @Override
@@ -101,19 +71,7 @@ public final class CapacityEngine implements Engine {
     }
 
     @Override
-    public Health health() {
-        return Health.of(lifecycle, meter.snapshot().takenAt());
-    }
-
-    @Override
-    public EngineStats stats() {
-        return meter.snapshot();
-    }
-
-    @Override
-    public void shutdown() {
-        lifecycle = LifecycleState.SHUTDOWN;
-        context = null;
+    protected void onShutdown() {
         planner = null;
     }
 }
