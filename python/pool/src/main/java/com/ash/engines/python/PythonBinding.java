@@ -17,11 +17,8 @@ package com.ash.engines.python;
 
 import com.ash.engine.Control;
 import com.ash.engine.Descriptor;
-import com.ash.engine.Engine;
 import com.ash.engine.EngineBase;
 import com.ash.engine.EngineMeter;
-import com.ash.engine.EngineStats;
-import com.ash.engine.Health;
 import com.ash.engine.EngineContext;
 import com.ash.engine.EngineException;
 import com.ash.engine.EngineException.Kind;
@@ -43,27 +40,23 @@ import java.util.concurrent.TimeUnit;
  * pack engines written in Python use the same workers) or owned (made at {@link #open} from the engine's options and stopped at
  * {@link #close}, for the kit, the command line and tests).
  *
- * <p>The lifecycle rules, the meter, the failure words and the health are {@link EngineBase}'s, held by composition: the base reads the
- * descriptor from a resource beside its own class, and a binding is handed its descriptor (one class serves every engine written in
- * Python), so the base's own descriptor is never asked for. The binding's work is in the package-private hooks, which an engine class
- * that has its own descriptor (the kit's) calls from a base of its own.
+ * <p>The lifecycle rules, the meter, the failure words and the health are {@link EngineBase}'s: a binding extends it through the
+ * constructor that takes the descriptor (one class serves every engine written in Python, so the descriptor is handed in, not read
+ * beside the class). The binding's own work is in the hooks.
  */
-public final class PythonBinding implements Engine {
+public class PythonBinding extends EngineBase {
 
-    private final Descriptor descriptor;
     private final ClassLoader resources;
     private final String node;
     private volatile PythonPool pool;
     private final boolean owns;
-    private final Core core;
 
-    private PythonBinding(Descriptor descriptor, PythonPool shared, String node, ClassLoader resources) {
-        this.descriptor = descriptor;
+    PythonBinding(Descriptor descriptor, PythonPool shared, String node, ClassLoader resources) {
+        super(descriptor);
         this.pool = shared;
         this.owns = shared == null;
         this.node = node;
         this.resources = resources;
-        this.core = new Core(this);
     }
 
     /** A binding on the host's shared pool (which the host started and stops). */
@@ -80,48 +73,10 @@ public final class PythonBinding implements Engine {
         return new PythonBinding(descriptor, null, node, resources);
     }
 
-    @Override
-    public Descriptor descriptor() {
-        return descriptor;
-    }
-
-    @Override
-    public void init(EngineContext ctx) throws EngineException {
-        core.init(ctx);
-    }
-
-    @Override
-    public void start() throws EngineException {
-        core.start();
-    }
-
-    @Override
-    public void suspend() throws EngineException {
-        core.suspend();
-    }
-
-    @Override
-    public void resume() throws EngineException {
-        core.resume();
-    }
-
-    @Override
-    public void shutdown() {
-        core.shutdown();
-    }
-
-    @Override
-    public Health health() {
-        return core.health();
-    }
-
-    @Override
-    public EngineStats stats() {
-        return core.stats();
-    }
-
     /** Lifecycle 1: the options are checked and the pool is made, not yet started. */
-    void onInit(EngineContext ctx) throws EngineException {
+    @Override
+    protected void onInit(EngineContext ctx) throws EngineException {
+        Descriptor descriptor = descriptor();
         if (descriptor.worker() == null || !descriptor.worker().startsWith("python:")) {
             throw new EngineException(Codes.REQUEST, Kind.REFUSED, "the descriptor of " + descriptor.id() + " names no python worker");
         }
@@ -146,7 +101,8 @@ public final class PythonBinding implements Engine {
     }
 
     /** Lifecycle 2: the pool is up (the worker package extracted, the warm workers started). */
-    void onStart() throws EngineException {
+    @Override
+    protected void onStart() throws EngineException {
         PythonPool p = pool;
         if (p == null) {
             throw new EngineException("ENG-5020", Kind.REFUSED, "the python engine has no pool: its init found none");
@@ -162,7 +118,8 @@ public final class PythonBinding implements Engine {
     }
 
     /** Lifecycle 3: no new work; requests in flight finish; workers stay. */
-    void onSuspend() {
+    @Override
+    protected void onSuspend() {
         PythonPool p = pool;
         if (p != null) {
             p.suspend();
@@ -170,7 +127,8 @@ public final class PythonBinding implements Engine {
     }
 
     /** Lifecycle 4: cheap; the workers were kept. */
-    void onResume() {
+    @Override
+    protected void onResume() {
         PythonPool p = pool;
         if (p != null) {
             p.resume();
@@ -178,7 +136,9 @@ public final class PythonBinding implements Engine {
     }
 
     /** Lifecycle 5: no worker process is left (an owned pool is stopped and its extracted worker package removed; a shared pool is the host's). */
-    void onShutdown(EngineContext ctx) {
+    @Override
+    protected void onShutdown() {
+        EngineContext ctx = context();
         PythonPool p = pool;
         pool = owns ? null : p;
         if (owns && p != null) {
@@ -194,7 +154,8 @@ public final class PythonBinding implements Engine {
     }
 
     /** Why a running engine is impaired: its pool is not running (a pool the host stopped, or workers that could not be kept). */
-    List<String> reasons() {
+    @Override
+    protected List<String> healthReasons() {
         PythonPool p = pool;
         return p != null && !p.running() ? List.of("worker pool: not running") : List.of();
     }
@@ -225,7 +186,8 @@ public final class PythonBinding implements Engine {
 
     @Override
     public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-        return core.session(snapshot, inputs, control);
+        requireServing();
+        return open(context(), meter(), snapshot, inputs, control);
     }
 
     /** A session on the pool: the caller has checked that the engine is serving. */
@@ -236,7 +198,7 @@ public final class PythonBinding implements Engine {
         }
         InputTable t = inputs.table("code");
         if (!t.present()) {
-            return new PythonSession(context, descriptor, p, snapshot, inputs, meter, null, List.of(), null);
+            return new PythonSession(context, descriptor(), p, snapshot, inputs, meter, null, List.of(), null);
         }
         List<String> lacking = new ArrayList<>();
         for (String c : ApprovedCode.REQUIRED) {
@@ -245,11 +207,11 @@ public final class PythonBinding implements Engine {
             }
         }
         if (!lacking.isEmpty()) {
-            return new PythonSession(context, descriptor, p, snapshot, inputs, meter, null, lacking, null);
+            return new PythonSession(context, descriptor(), p, snapshot, inputs, meter, null, lacking, null);
         }
         MemoryBudget.Reservation hold = context.memory().reserve(65_536 + 4_096L * Math.max(t.rows(), 0), "code");
         try {
-            return new PythonSession(context, descriptor, p, snapshot, inputs, meter, ApprovedCode.read(t, control), List.of(), hold);
+            return new PythonSession(context, descriptor(), p, snapshot, inputs, meter, ApprovedCode.read(t, control), List.of(), hold);
         } catch (EngineException | RuntimeException e) {
             hold.close();
             throw e;
@@ -270,52 +232,5 @@ public final class PythonBinding implements Engine {
     /** The pool's time budget, for a host's own timers. */
     Duration budget() {
         return pool == null ? Duration.ZERO : pool.settings().timeout();
-    }
-
-    /** The base this binding rides on; its hooks are the binding's own, and its session is the binding's {@link #open}. */
-    private static final class Core extends EngineBase {
-
-        private final PythonBinding binding;
-
-        Core(PythonBinding binding) {
-            super(binding.descriptor.id());
-            this.binding = binding;
-        }
-
-        @Override
-        protected void onInit(EngineContext context) throws EngineException {
-            binding.onInit(context);
-        }
-
-        @Override
-        protected void onStart() throws EngineException {
-            binding.onStart();
-        }
-
-        @Override
-        protected void onSuspend() {
-            binding.onSuspend();
-        }
-
-        @Override
-        protected void onResume() {
-            binding.onResume();
-        }
-
-        @Override
-        protected void onShutdown() {
-            binding.onShutdown(context());
-        }
-
-        @Override
-        protected List<String> healthReasons() {
-            return binding.reasons();
-        }
-
-        @Override
-        public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-            requireServing();
-            return binding.open(context(), meter(), snapshot, inputs, control);
-        }
     }
 }

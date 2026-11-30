@@ -15,67 +15,16 @@
  */
 package com.ash.engines.python;
 
-import com.ash.engine.Control;
-import com.ash.engine.EngineBase;
-import com.ash.engine.EngineContext;
-import com.ash.engine.EngineException;
-import com.ash.engine.Inputs;
-import com.ash.engine.Session;
-import com.ash.engine.Snapshot;
-import java.util.List;
+import com.ash.engine.Descriptors;
 
 /**
  * The python engine as the kit meets it: the descriptor read from the engine JAR's resource, the binding that owns its own pool. A host
  * does this itself (it reads the descriptor, finds the {@code worker:} line and makes a binding); the kit needs a class with no arguments.
- * The lifecycle, the meter and the health are {@link EngineBase}'s; the work of each step is the binding's.
+ * The binding is an engine on {@code EngineBase}; this class only names the descriptor and the pool it owns.
  */
-public final class PythonKitEngine extends EngineBase {
-
-    private final PythonBinding binding;
+public final class PythonKitEngine extends PythonBinding {
 
     public PythonKitEngine() {
-        super("python");
-        this.binding = PythonBinding.owning(descriptor(), "kit", PythonKitEngine.class.getClassLoader());
-    }
-
-    @Override
-    protected void onInit(EngineContext ctx) throws EngineException {
-        binding.onInit(ctx);
-    }
-
-    @Override
-    protected void onStart() throws EngineException {
-        binding.onStart();
-    }
-
-    @Override
-    protected void onSuspend() {
-        binding.onSuspend();
-    }
-
-    @Override
-    protected void onResume() {
-        binding.onResume();
-    }
-
-    @Override
-    protected void onShutdown() {
-        binding.onShutdown(context());
-    }
-
-    @Override
-    protected List<String> healthReasons() {
-        return binding.reasons();
-    }
-
-    @Override
-    public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-        requireServing();
-        return binding.open(context(), meter(), snapshot, inputs, control);
-    }
-
-    @Override
-    public List<String> notes() {
-        return binding.notes();
+        super(Descriptors.of(PythonKitEngine.class, "python"), null, "kit", PythonKitEngine.class.getClassLoader());
     }
 }

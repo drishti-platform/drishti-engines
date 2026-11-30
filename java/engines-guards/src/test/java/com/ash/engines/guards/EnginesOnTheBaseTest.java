@@ -26,13 +26,13 @@ import org.junit.jupiter.api.Test;
 /**
  * Every platform engine is on the engine API's {@code EngineBase}: it extends it, and it keeps none of what the base replaces (a
  * lifecycle field, an unstarted meter, a health built from the lifecycle by hand, its own health or stats). The python binding is the one
- * engine whose descriptor is handed in, not read beside its class, so it holds a base by composition (see its class comment).
+ * engine whose descriptor is handed in, so it extends the base through the constructor that takes the descriptor; the kit's engine extends
+ * the binding.
  */
 class EnginesOnTheBaseTest {
 
-    private static final Pattern EXTENDS = Pattern.compile("class\\s+\\w+\\s+extends\\s+EngineBase\\b");
+    private static final Pattern EXTENDS = Pattern.compile("class\\s+\\w+\\s+extends\\s+(EngineBase|PythonBinding)\\b");
     private static final Pattern REPLACED = Pattern.compile("LifecycleState\\s+lifecycle\\s*=|EngineMeter\\.unstarted\\(\\)|Health\\.of\\(");
-    /** The binding is an {@code Engine} that hands health and stats on to its base, so only the engine classes may not declare them. */
     private static final Pattern OWN_HEALTH = Pattern.compile("public\\s+(Health|EngineStats)\\s+(health|stats)\\(");
 
     private static List<Path> engines() {
@@ -41,6 +41,7 @@ class EnginesOnTheBaseTest {
         out.add(Repo.JAVA.resolve("engine-genomics-workbench/src/main/java/com/ash/engines/genomics/GenomicsEngine.java"));
         out.add(Repo.JAVA.resolve("engine-indicators/src/main/java/com/ash/engines/indicators/IndicatorsEngine.java"));
         out.add(Repo.JAVA.resolve("engine-query/src/main/java/com/ash/engines/query/QueryEngine.java"));
+        out.add(Repo.ROOT.resolve("python/pool/src/main/java/com/ash/engines/python/PythonBinding.java"));
         out.add(Repo.ROOT.resolve("python/pool/src/test/java/com/ash/engines/python/PythonKitEngine.java"));
         return out;
     }
@@ -64,10 +65,6 @@ class EnginesOnTheBaseTest {
                 out.add(Repo.rel(p));
             }
         });
-        Path binding = Repo.ROOT.resolve("python/pool/src/main/java/com/ash/engines/python/PythonBinding.java");
-        if (REPLACED.matcher(Repo.read(binding)).find()) {
-            out.add(Repo.rel(binding));
-        }
         assertEquals(List.of(), out, "engines that carry their own lifecycle, meter or health");
     }
 }
