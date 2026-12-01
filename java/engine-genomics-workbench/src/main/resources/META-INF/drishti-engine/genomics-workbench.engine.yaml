@@ -11,7 +11,7 @@ about: >-
   and has a workbook.
 publisher: { id: com.ash.engines, name: Drishti Engines }
 product: drishti-genomics
-api: "0.1"
+api: "0.1.1"
 platform: { tools: "1.1" }
 snapshot:
   dimensions: []

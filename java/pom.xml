@@ -35,9 +35,9 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
-    <!-- the engine API and its kit: released tags (or the 0.2.0-SNAPSHOT of drishti-engine i9b/health-api) installed in the local repository, never a branch -->
-    <engine.api.version>0.2.0-SNAPSHOT</engine.api.version>
-    <engine.api.built>0.1</engine.api.built>
+    <!-- the engine API and its kit: released tags (or the 0.1.1-SNAPSHOT of drishti-engine i9b/integration) installed in the local repository, never a branch -->
+    <engine.api.version>0.1.1-SNAPSHOT</engine.api.version>
+    <engine.api.built>0.1.1</engine.api.built>
     <drishti.tools.version>1.1.0</drishti.tools.version>
     <junit.version>5.12.2</junit.version>
     <assertj.version>3.27.7</assertj.version>

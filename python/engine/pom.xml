@@ -22,7 +22,7 @@
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.2</version>
-        <configuration><archive><manifestEntries><Engine-Api>0.1</Engine-Api></manifestEntries></archive></configuration>
+        <configuration><archive><manifestEntries><Engine-Api>0.1.1</Engine-Api></manifestEntries></archive></configuration>
       </plugin>
     </plugins>
   </build>
