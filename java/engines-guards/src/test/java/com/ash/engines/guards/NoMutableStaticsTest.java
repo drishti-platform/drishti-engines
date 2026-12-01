@@ -17,7 +17,7 @@ package com.ash.engines.guards;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.ash.engine.tck.ClassFiles;
+import com.ash.engine.host.ClassFiles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;

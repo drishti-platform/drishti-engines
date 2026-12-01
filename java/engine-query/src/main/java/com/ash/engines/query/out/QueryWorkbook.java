@@ -15,6 +15,7 @@
  */
 package com.ash.engines.query.out;
 
+import com.ash.engine.Cell;
 import com.ash.engine.Control;
 import com.ash.engine.EngineException;
 import com.ash.engine.Filter;
@@ -36,7 +37,7 @@ import java.util.SortedMap;
  * The formula workbook of an answer: {@code Data} holds the table's rows the plan reads (values only, a column {@code _ROW} of ones
  * for counts), {@code Main} one row per cell with its figure as a formula over {@code Data} ({@code SUMIFS}, {@code COUNTIFS},
  * {@code SUMIFS} over the rows that are not empty, on the cell's coordinates, and the value's formula in Excel's words), and the
- * defined name {@code OUT_CELLS_NUMBER} on the first cell.
+ * defined name {@code OUT_CELLS_NUMBER} on the first numeric cell and {@code KEY_CELLS_ROW}, {@code _COLUMN}, {@code _VALUE} on its row's key.
  *
  * <p>Draft 1 translates values made of {@code sum}, {@code count}, {@code min}, {@code max}, {@code avg} of a field without their own
  * condition, arithmetic and {@code abs}, {@code sqrt}, {@code power}, {@code exp}, over cells whose
@@ -78,6 +79,7 @@ public final class QueryWorkbook {
             Sheet main = wb.sheet("Main");
             main.row(1).text(0, "ROW", "header").text(1, "COLUMN", "header").text(2, "VALUE", "header").text(3, "NUMBER", "header");
             int r = 1;
+            int named = 0;                                   // the first written row whose figure is a number: the row the OUT_ and KEY_ names say
             // the rows in the order of the cells table (ROW, COLUMN, VALUE), so the defined name on the first cell is the table's first figure
             List<Object[]> entries = new ArrayList<>();
             for (Answering.Node rn : built.rows()) {
@@ -100,6 +102,9 @@ public final class QueryWorkbook {
                             continue;
                         }
                         main.row(++r).text(0, rn.key(), "normal").text(1, cn.key(), "normal").text(2, v.label(), "normal");
+                        if (named == 0 && f.number() != null) {
+                            named = r;
+                        }
                         String excel = v.showAs() == null ? excel(v.formula(), rn, cn, fields, last) : null;
                         if (excel != null && f.number() != null) {
                             main.formula(3, excel, f.number(), "decimal");
@@ -111,8 +116,14 @@ public final class QueryWorkbook {
                     }
                 }
             }
+            int at = named > 0 ? named : 2;               // a row with no number is still named by key
             if (r >= 2) {
-                wb.name("OUT_CELLS_NUMBER", main.name(), "$D$2");
+                wb.name(Cell.keyName("cells", "ROW"), main.name(), "$A$" + at);
+                wb.name(Cell.keyName("cells", "COLUMN"), main.name(), "$B$" + at);
+                wb.name(Cell.keyName("cells", "VALUE"), main.name(), "$C$" + at);
+            }
+            if (named > 0) {
+                wb.name(Cell.outName("cells", "NUMBER"), main.name(), "$D$" + named);
             }
         }
     }

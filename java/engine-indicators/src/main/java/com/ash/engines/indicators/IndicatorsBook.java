@@ -15,6 +15,7 @@
  */
 package com.ash.engines.indicators;
 
+import com.ash.engine.Cell;
 import com.ash.engine.Table;
 import com.ash.tools.xlsx.Cells;
 import com.ash.tools.xlsx.Sheet;
@@ -26,7 +27,7 @@ import java.util.function.Function;
 /**
  * The indicators' workbook: {@code Data} holds each series' years and values (two columns a series) and, for the ranks, the rank and the
  * count of each economy (values only); {@code Main} recomputes every figure with formulas over {@code Data} (the years of growth in cell
- * B1) and names the first row's cell of each measure {@code OUT_<OUTPUT>_<COLUMN>}. Written with the family's one .xlsx writer, the same bytes
+ * B1) and names the cell of each measure {@code OUT_<OUTPUT>_<COLUMN>} of the first row and its key {@code KEY_<OUTPUT>_<KEYCOLUMN>}. Written with the family's one .xlsx writer, the same bytes
  * for the same request.
  */
 final class IndicatorsBook {
@@ -104,8 +105,12 @@ final class IndicatorsBook {
                         main.formula(2, "(" + of + "-" + rank + ")/(" + of + "-1)*100", t.numbers("PERCENTILE")[i], "decimal");
                     }
                 }
-                if (!w.ranks().isEmpty() && w.ranks().get(0).percentile() != null) {
-                    wb.name("OUT_RANKS_PERCENTILE", main.name(), "$C$" + first);
+                if (!w.ranks().isEmpty()) {                  // the row is named by key even when it has no figure (the kit asks for the key of every table)
+                    wb.name(Cell.keyName("ranks", "INDICATOR"), main.name(), "$A$" + first);
+                    wb.name(Cell.keyName("ranks", "ECONOMY"), main.name(), "$B$" + first);
+                    if (w.ranks().get(0).percentile() != null) {
+                        wb.name(Cell.outName("ranks", "PERCENTILE"), main.name(), "$C$" + first);
+                    }
                 }
             }
         }
@@ -157,11 +162,15 @@ final class IndicatorsBook {
         f[3] = "AVERAGE(" + val + ")";
         f[4] = !t.isNull("STDEV", k) ? "SQRT(SUM(" + dev + ")/(" + n + "-1))" : null;
         f[5] = !t.isNull("Z_SCORE", k) ? "(" + latest + "-$I" + row + ")/$J" + row : null;
+        if (k == 0) {
+            wb.name(Cell.keyName("series", "ECONOMY"), main.name(), "$A$" + first);
+            wb.name(Cell.keyName("series", "INDICATOR"), main.name(), "$B$" + first);
+        }
         for (int i = 0; i < 6; i++) {
             if (f[i] != null) {
                 main.formula(5 + i, f[i], t.numbers(SERIES.get(i))[k], "decimal");
                 if (k == 0) {
-                    wb.name("OUT_SERIES_" + SERIES.get(i), main.name(), "$" + Cells.col(5 + i) + "$" + first);
+                    wb.name(Cell.outName("series", SERIES.get(i)), main.name(), "$" + Cells.col(5 + i) + "$" + first);
                 }
             }
         }

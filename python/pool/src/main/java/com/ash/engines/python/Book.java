@@ -15,20 +15,21 @@
  */
 package com.ash.engines.python;
 
+import com.ash.engine.Cell;
 import com.ash.engine.ColumnSchema;
 import com.ash.engine.Table;
+import com.ash.tools.xlsx.Cells;
 import com.ash.tools.xlsx.Sheet;
 import com.ash.tools.xlsx.Workbook;
 import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
  * The workbook of an answer and the cell references an explanation uses, from one layout so they agree. {@code Data} holds values only:
  * the code's identity, then each answered output as a block (a header row, then its rows). {@code Main} holds formulas over {@code Data},
- * one per measure cell of the block, and a defined name {@code OUT_<OUTPUT>_<COLUMN>} on the first row's figure. The python engine's
+ * one per measure cell of the block, and a defined name {@code OUT_<OUTPUT>_<COLUMN>} on the first row's figure and {@code KEY_<OUTPUT>_<KEYCOLUMN>} on that row's key. The python engine's
  * figures are produced by approved code, so their one step is opaque: the workbook shows the value the code returned, and names the cell.
  */
 final class Book {
@@ -74,6 +75,7 @@ final class Book {
                     .text(3, item.iface(), "normal");
             for (Table t : tables) {
                 int header = at.get(t.schema().name());
+                boolean keyed = false;
                 var h = data.row(header);
                 List<ColumnSchema> cols = t.schema().columns();
                 for (int c = 0; c < cols.size(); c++) {
@@ -92,6 +94,7 @@ final class Book {
             int line = 2;
             for (Table t : tables) {
                 int header = at.get(t.schema().name());
+                boolean keyed = false;
                 for (ColumnSchema c : t.schema().columns()) {
                     if (!c.measure()) {
                         continue;
@@ -102,8 +105,16 @@ final class Book {
                         main.row(line).text(0, t.schema().name() + " " + c.name() + " " + key(t, r), "normal")
                                 .formula(1, cell(t, header, c.name(), r), v, "decimal");
                         if (r == 0) {
-                            wb.name("OUT_" + t.schema().name().toUpperCase(Locale.ROOT).replace('-', '_') + "_" + c.name().toUpperCase(Locale.ROOT)
-                                    .replace('-', '_'), main.name(), "$B$" + line);
+                            if (!keyed) {                    // the named row's key as text cells (C...), once per table
+                                keyed = true;
+                                int col = 2;
+                                for (String k : t.schema().key()) {
+                                    main.text(col, Cell.keyText(t.value(k, 0)), "normal");
+                                    wb.name(Cell.keyName(t.schema().name(), k), main.name(), "$" + Cells.col(col) + "$" + line);
+                                    col++;
+                                }
+                            }
+                            wb.name(Cell.outName(t.schema().name(), c.name()), main.name(), "$B$" + line);
                         }
                     }
                 }

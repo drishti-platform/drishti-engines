@@ -15,6 +15,7 @@
  */
 package com.ash.engines.capacity;
 
+import com.ash.engine.Cell;
 import com.ash.tools.xlsx.Sheet;
 import com.ash.tools.xlsx.Workbook;
 import java.io.OutputStream;
@@ -24,7 +25,7 @@ import java.util.Map;
  * The capacity workbook, generated from the planner's own expression trees (nothing is hand-written, so there is no template to drift):
  * {@code Data} holds the request's inputs and the coefficients as values; {@code Main} holds one row a figure, a live formula over defined
  * names wherever the family's spreadsheet formulas can say it, and the value (with its cached result) where the figure joins text. Every
- * input, coefficient and figure is a defined name; {@code OUT_FIGURES_VALUE} is the first number of the answer.
+ * input, coefficient and figure is a defined name; {@code OUT_FIGURES_VALUE} is the first number of the answer and {@code KEY_FIGURES_NAME} the name of that figure.
  */
 final class CapacityBook {
 
@@ -67,7 +68,8 @@ final class CapacityBook {
                 main.text(3, f.unit(), "normal");
                 wb.name(f.name(), main.name(), cellOf(planner, f));
                 if (first && v instanceof Double) {
-                    wb.name("OUT_FIGURES_VALUE", main.name(), cellOf(planner, f));
+                    wb.name(Cell.outName("figures", "VALUE"), main.name(), cellOf(planner, f));
+                    wb.name(Cell.keyName("figures", "NAME"), main.name(), "$A$" + (f.ordinal() + 1));
                     first = false;
                 }
             }

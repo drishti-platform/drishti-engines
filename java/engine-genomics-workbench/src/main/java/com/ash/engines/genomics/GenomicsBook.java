@@ -15,6 +15,7 @@
  */
 package com.ash.engines.genomics;
 
+import com.ash.engine.Cell;
 import com.ash.engine.Table;
 import com.ash.tools.xlsx.Cells;
 import com.ash.tools.xlsx.Sheet;
@@ -28,7 +29,7 @@ import java.util.function.Function;
 /**
  * The workbench's workbook: {@code Data} holds the counts and the sorted activities the answer was made from (values only); {@code Main}
  * recomputes each measure with formulas over {@code Data} (a share rounded to four decimals; a percentile read between the two nearest
- * activities with SMALL, rounded to three) and names the first row's cell of each measure {@code OUT_<OUTPUT>_<COLUMN>}. Written with the
+ * activities with SMALL, rounded to three) and names the cell of each measure {@code OUT_<OUTPUT>_<COLUMN>} of one row and that row's key {@code KEY_<OUTPUT>_<KEYCOLUMN>}. Written with the
  * family's one .xlsx writer, the same bytes for the same request.
  */
 final class GenomicsBook {
@@ -121,7 +122,8 @@ final class GenomicsBook {
     private static void summary(Plan p, Cohort.Summary s, Table t) {
         String samples = p.scalar("samples of the selection", s.samples());
         String resp = p.scalar("responders", s.responders());
-        p.row("SUMMARY", "");
+        int head = p.row("SUMMARY", "", Cell.keyText(t.value("COHORT", 0)));
+        p.name(Cell.keyName("summary", "COHORT"), 2, head);
         if (!t.isNull("RESPONSE_RATE", 0)) {
             measure(p, "RESPONSE_RATE", share(resp, samples), t.numbers("RESPONSE_RATE")[0]);
         }
@@ -143,7 +145,7 @@ final class GenomicsBook {
 
     private static void measure(Plan p, String column, String formula, double cached) {
         int r = p.row(column, new F(formula, cached));
-        p.name("OUT_SUMMARY_" + column, 1, r);
+        p.name(Cell.outName("summary", column), 1, r);
     }
 
     private static void genes(Plan p, Cohort.Matrix m, Table t) {
@@ -155,7 +157,8 @@ final class GenomicsBook {
             Object cell = m.selected() == 0 ? (Object) 0.0 : new F(share(count, selected), t.numbers("PCT")[i]);
             int r = p.row(g.gene(), cell);
             if (i == 0) {
-                p.name("OUT_MATRIX_GENES_PCT", 1, r);
+                p.name(Cell.outName("matrix-genes", "PCT"), 1, r);
+                p.name(Cell.keyName("matrix-genes", "GENE"), 0, r);
             }
         }
     }
@@ -171,7 +174,7 @@ final class GenomicsBook {
 
     private static void rounds(Plan p, List<Designs.Round> rounds, Table t) {
         p.row("ROUNDS", "");
-        p.row("ROUND", "N", "LOW", "Q1", "MEDIAN", "Q3", "HIGH", "BEST");
+        p.row("ROUND", "N", "LOW", "Q1", "MEDIAN", "Q3", "HIGH", "BEST", "PROTEIN");
         String[] columns = {"LOW", "Q1", "MEDIAN", "Q3", "HIGH"};
         double[] quantiles = {0.05, 0.25, 0.5, 0.75, 0.95};
         for (int k = 0; k < rounds.size(); k++) {
@@ -184,19 +187,22 @@ final class GenomicsBook {
             String range = "Data!$" + Cells.col(col) + "$2:$" + Cells.col(col) + "$" + (r.sorted().length + 1);
             int row = p.main.size() + 1;
             String n = "$B$" + row;
-            Object[] cells = new Object[8];
+            Object[] cells = new Object[9];
             cells[0] = String.valueOf(r.round());
             cells[1] = new F("COUNT(" + range + ")", r.sorted().length);
             for (int c = 0; c < 5; c++) {
                 cells[2 + c] = new F(quantile(range, n, quantiles[c]), t.numbers(columns[c])[k]);
             }
             cells[7] = new F("ROUNDDOWN(MAX(" + range + ")*1000+0.5,0)/1000", t.numbers("BEST")[k]);
+            cells[8] = Cell.keyText(t.value("PROTEIN", k));
             p.row(cells);
             if (k == 0) {
+                p.name(Cell.keyName("rounds", "PROTEIN"), 8, row);
+                p.name(Cell.keyName("rounds", "ROUND"), 0, row);
                 for (int c = 0; c < 5; c++) {
-                    p.name("OUT_ROUNDS_" + columns[c], 2 + c, row);
+                    p.name(Cell.outName("rounds", columns[c]), 2 + c, row);
                 }
-                p.name("OUT_ROUNDS_BEST", 7, row);
+                p.name(Cell.outName("rounds", "BEST"), 7, row);
             }
         }
     }
