@@ -31,7 +31,7 @@
     <dependency><groupId>com.ash.tools</groupId><artifactId>tools-guards</artifactId><type>test-jar</type><scope>test</scope></dependency>
     <!-- test scope: the statics guard reads the modules' compiled classes with the host's class-file reader -->
     <dependency><groupId>com.ash.engine</groupId><artifactId>engine-tck</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-host</artifactId><version>${engine.api.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-host</artifactId><version>${engine.kit.version}</version><scope>test</scope></dependency>
     <!-- build order: the guards run after the engines they read -->
     <dependency><groupId>com.ash.engines</groupId><artifactId>engine-capacity</artifactId><version>${project.version}</version><scope>test</scope></dependency>
     <dependency><groupId>com.ash.engines</groupId><artifactId>engine-genomics-workbench</artifactId><version>${project.version}</version><scope>test</scope></dependency>

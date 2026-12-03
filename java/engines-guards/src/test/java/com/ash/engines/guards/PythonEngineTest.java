@@ -34,7 +34,7 @@ class PythonEngineTest {
         assertTrue(text.contains("id: python"), "the descriptor is named after its id");
         assertTrue(text.contains("worker:"), "the descriptor carries the worker line a host binds");
         assertTrue(text.contains("product: "), "the licence grants a product");
-        assertTrue(text.contains("api: \"0.1.1\""), "the engine API it was built against");
+        assertTrue(text.contains("api: \"0.1.2\""), "the engine API it was built against");
     }
 
     @Test
@@ -43,5 +43,17 @@ class PythonEngineTest {
         assertTrue(Repo.read(PYTHON.resolve("pool/src/test/java/com/ash/engines/python/WireTest.java")).contains("ENG-7002"), "a test of the worker that breaks the wire");
         assertTrue(!Repo.files(PYTHON.resolve("worker/tests"), ".py").isEmpty(), "worker tests");
         assertTrue(!Repo.files(PYTHON.resolve("pool/src/test"), "IT.java").isEmpty(), "the pool's integration tests");
+    }
+
+    @Test
+    void theDescriptorVersionIsThePomsAndTheShippedOptionsHaveNoInterpreter() {
+        String text = Repo.read(PYTHON.resolve("engine/src/main/resources/META-INF/drishti-engine/python.engine.yaml"));
+        String pom = Repo.read(PYTHON.resolve("engine/pom.xml"));
+        String version = pom.replaceAll("(?s).*<artifactId>engines-python-parent</artifactId><version>([0-9.]+)(-SNAPSHOT)?</version>.*", "$1");
+        assertTrue(text.contains("\nversion: " + version + "\n"), "rule V4: the descriptor's version is the pom's (" + version + ")");
+        assertTrue(!text.contains("interpreter:"), "the interpreter is the host's: the engine has no option for it");
+        assertTrue(text.contains("\n  pools:\n"), "the named pools are an option");
+        String settings = Repo.read(PYTHON.resolve("pool/src/main/java/com/ash/engines/python/PoolSettings.java"));
+        assertTrue(!settings.contains("String interpreter") && !settings.contains("command()"), "no interpreter or command in the pool's settings: the host's one rule finds Python");
     }
 }

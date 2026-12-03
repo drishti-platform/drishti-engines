@@ -40,7 +40,6 @@ final class Sdk {
             "engine_python/arrow.py",
             "engine_python/contract.py",
             "engine_python/engine.py",
-            "engine_python/guard.py",
             "engine_python/items.py",
             "engine_python/pivot_fn.py",
             "engine_python/worker.py",

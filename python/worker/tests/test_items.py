@@ -19,19 +19,18 @@ packages and processes; a limit stops a request alone. Linux with Landlock only 
 from __future__ import annotations
 
 import io
-import json
 import os
-import subprocess
 import sys
 
 import pytest
 
-from conftest import HERE, SDK
+import wire
 
 pa = pytest.importorskip("pyarrow")
 pytest.importorskip("pandas")
 
-from engine_python import guard, items  # noqa: E402
+import guard  # noqa: E402  (the supervisor's, on the path first)
+from engine_python import items  # noqa: E402
 
 STRICT = guard.strict_unavailable("fork") is None
 pytestmark = pytest.mark.skipif(not STRICT, reason="the strict sandbox needs Linux with Landlock: " + str(guard.strict_unavailable("fork")))
@@ -49,35 +48,19 @@ FRAME = stream(pa.table({"desk": ["A", "A", "B"], "pnl1d": [1.0, 2.0, 5.0], "id"
 
 
 class Strict:
-    """A worker of the pool ``python``: the items engine, fork mode, strict isolation."""
+    """A worker of the pool ``python``: the items engine, fork mode, strict isolation, behind the supervisor's channel."""
 
     def __init__(self, tmp_path, mode="fork", isolate="strict"):
-        env = {"PYTHONPATH": os.pathsep.join([SDK, HERE] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])), "PATH": os.environ.get("PATH", ""), "PYTHONHASHSEED": "0", "ARROW_DEFAULT_MEMORY_POOL": "system"}
+        self.host = wire.Host(tmp_path, "engine_python.items:ItemsEngine", mode=mode, isolation=isolate, memory=8 << 30, cpu_seconds=60)
         self.tmp = tmp_path
-        self.p = subprocess.Popen([sys.executable, "-s", "-B", "-W", "ignore", "-m", "engine_python.worker", "--engines", "engine_python.items:ItemsEngine",
-                                   "--mode", mode, "--memory", str(8 << 30), "--cpu-seconds", "60", "--isolate", isolate],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=str(tmp_path))
-        self.ready = json.loads(self.p.stdout.readline())
-        self.n = 0
+        self.p = self.host.p
+        self.ready = self.host.ready_words()
 
     def call(self, kind="run", files=None, **params):
-        self.n += 1
-        rid = f"r{self.n}"
-        scratch = self.tmp / rid
-        os.makedirs(scratch / "in")
-        rel = {}
-        for name, blob in (files or {}).items():
-            (scratch / "in" / name).write_bytes(blob)
-            rel[name] = "in/" + name
-        self.p.stdin.write(json.dumps({"type": "run", "id": rid, "kind": kind, "params": params, "scratch": str(scratch), "inputs": rel}) + "\n")
-        self.p.stdin.flush()
-        out = {}
-        while True:
-            m = json.loads(self.p.stdout.readline())
-            out[m["type"]] = m
-            if m["type"] == "done":
-                out["scratch"] = scratch
-                return out
+        out = self.host.run(kind, "engine_python.items:ItemsEngine", files=files, **params)
+        if "result" in out:
+            out["result"] = dict(out["result"], type="result")
+        return out
 
     def item(self, interface, source, files=None, packages=("pandas",), limits=None, **how):
         out = self.call("run", files if files is not None else {"f.arrow": FRAME}, interface=interface,
@@ -87,9 +70,7 @@ class Strict:
         return out.get("result", {}).get("rows", [{}])[0], out
 
     def close(self):
-        self.p.stdin.write('{"type":"shutdown"}\n')
-        self.p.stdin.flush()
-        self.p.wait(timeout=10)
+        self.host.close()
 
 
 @pytest.fixture
@@ -100,8 +81,8 @@ def w(tmp_path):
 
 
 def test_the_worker_has_no_network_and_landlock(w):
-    assert w.ready["isolation"]["level"] == "strict" and w.ready["isolation"]["network"] == "namespace"
-    assert w.ready["isolation"]["files"].startswith("landlock ")
+    assert w.ready["isolation"] == "strict" and w.ready["network"] == "namespace"
+    assert w.ready["files"].startswith("landlock ")
     about = w.call("about", packages=["pandas", "nothing-here"])["result"]["rows"][0]
     assert about["packages"]["pandas"] and about["packages"]["nothing-here"] is None
 
@@ -172,7 +153,7 @@ def test_steps_and_a_profile(w):
 def test_a_failure_is_an_answer_with_the_authors_own_traceback(w):
     a, out = w.item("visual", "def render(table, params):\n    return 1 / 0\n")
     assert a["ok"] is False and a["kind"] == "failed" and "ZeroDivisionError" in a["error"]
-    assert "<python-item>" in a["traceback"] and "items.py" not in a["traceback"] and out["done"]["exit"] == 0
+    assert "<python-item>" in a["traceback"] and "items.py" not in a["traceback"]
 
 
 @pytest.mark.parametrize("source, words", [
@@ -198,7 +179,7 @@ def test_the_kernel_holds_code_the_audit_hook_cannot_see(w):
 
 def test_a_limit_stops_the_request_alone(w):
     _, out = w.item("visual", "def render(t, p):\n    while True:\n        pass\n", limits={"timeout": 1})
-    assert "result" not in out and out["done"].get("signal")                                 # CPU seconds: the child is killed, the worker stays
+    assert "result" not in out and out["error"][0] == "PYT-2072"                              # CPU seconds: the child is killed, the worker stays
     a, _ = w.item("visual", "def render(t, p):\n    return {'ok': 1}\n")
     assert a["ok"] is True
 
@@ -211,14 +192,3 @@ def test_check_source_without_running_anything():
     assert "line 1" in items.check_source({**m, "source": "def compute(:\n"}, ["pandas"])[0]["message"]
     assert any("no top-level function 'compute'" in p["message"] for p in items.check_source({**m, "source": "x = 1\n"}, ["pandas"]))
     assert any("allow-list" in p["message"] for p in items.check_source({**m, "packages": ["requests"], "source": "def compute(t, p):\n    return 1\n"}, ["pandas"]))
-
-
-def test_a_warm_worker_that_ran_an_item_is_to_be_replaced(tmp_path):
-    """The item's audit hook cannot be taken off and is for one scratch folder: the done message of a warm worker says it must go."""
-    worker = Strict(tmp_path, mode="warm", isolate="standard")
-    try:
-        _, out = worker.item("visual", "def render(t, p):\n    return {'ok': 1}\n")
-        assert out["done"].get("retire") is True and out["result"]["rows"][0]["ok"]
-    finally:
-        worker.p.kill()
-        worker.p.wait(timeout=10)

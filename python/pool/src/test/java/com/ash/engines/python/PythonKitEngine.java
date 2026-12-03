@@ -25,6 +25,6 @@ import com.ash.engine.Descriptors;
 public final class PythonKitEngine extends PythonBinding {
 
     public PythonKitEngine() {
-        super(Descriptors.of(PythonKitEngine.class, "python"), null, "kit", PythonKitEngine.class.getClassLoader());
+        super(Descriptors.of(PythonKitEngine.class, "python"), "kit", PythonKitEngine.class.getClassLoader());
     }
 }

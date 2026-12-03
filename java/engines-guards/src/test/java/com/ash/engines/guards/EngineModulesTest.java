@@ -57,7 +57,7 @@ class EngineModulesTest {
                 assertTrue(id.find(), m + ": the descriptor has an id");
                 assertTrue(descriptors.get(0).getFileName().toString().equals(id.group(1) + ".engine.yaml"), m + ": the descriptor is named after its id");
                 assertTrue(PRODUCT.matcher(text).find(), m + ": the descriptor names its product id (the licence grants it)");
-                assertTrue(text.contains("api: \"0.1.1\""), m + ": the descriptor states the engine API it was built against");
+                assertTrue(text.contains("api: \"0.1.2\""), m + ": the descriptor states the engine API it was built against");
             }
             if (Repo.files(dir.resolve("tck/cases"), ".yaml").isEmpty()) {
                 errs.add(m + ": no kit cases");

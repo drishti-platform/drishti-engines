@@ -398,7 +398,7 @@ def main(argv=None) -> int:
     os.dup2(2, 1)  # print() in a function goes to standard error, never into the protocol
     sys.stdout = sys.stderr
     inp = os.fdopen(os.dup(0), "rb")
-    from . import guard  # noqa: WPS433
+    import guard  # noqa: WPS433 (the supervisor's sandbox, on the path first)
     guard.set_limits(args.memory, 0)
     box = Sandbox(roots())
     box.install()

@@ -35,8 +35,6 @@ final class Codes {
     static final String LIMIT = "PYT-2072";
     /** The sandbox refused something the code tried (network, files outside the folder, a process, a package not approved). */
     static final String SANDBOX = "PYT-2073";
-    /** Python could not be started on this machine or the strict sandbox is not available. */
-    static final String NO_PYTHON = "PYT-3001";
     /** The worker's answer broke the transport's rules: the host's own code for a process that does not speak the wire. */
     static final String PROTOCOL = "ENG-7002";
     /** The code refused the request in words (a typed ComputeError). */

@@ -23,6 +23,7 @@ import sys
 
 import pytest
 
+import wire
 from engine_python import arrow, pivot_fn
 
 WRET = '''
@@ -144,8 +145,8 @@ def _frame(header, body=b""):
 def test_the_worker_process_and_its_sandbox():
     sdk = os.path.dirname(os.path.dirname(os.path.abspath(pivot_fn.__file__)))
     env = {"PYTHONPATH": sdk}
-    p = subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, %r); from engine_python import pivot_fn; "
-                          "sys.exit(pivot_fn.main())" % sdk], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    p = subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.path[:0] = [%r, %r]; from engine_python import pivot_fn; "
+                          "sys.exit(pivot_fn.main())" % (sdk, wire.LIB)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     try:
         ready = pivot_fn.read_frame(p.stdout)
         assert ready[0]["ready"]

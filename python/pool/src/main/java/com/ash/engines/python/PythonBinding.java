@@ -28,17 +28,21 @@ import com.ash.engine.MemoryBudget;
 import com.ash.engine.Missing;
 import com.ash.engine.Session;
 import com.ash.engine.Snapshot;
+import com.ash.engine.Worker;
+import com.ash.engine.Workers;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
 
 /**
  * The host's process binding of the {@code python} engine (specification 14.1): the descriptor names a worker, not a Java class, and a
  * host that runs it creates one of these. It is not inside the engine JAR (a JAR's scan forbids starting a process); it is host-side
- * code, in the pool's own JAR. The binding owns nothing but its sessions: the pool is either shared (the host's one pool, so the
- * pack engines written in Python use the same workers) or owned (made at {@link #open} from the engine's options and stopped at
- * {@link #close}, for the kit, the command line and tests).
+ * code, in the pool's own JAR, and it starts no process itself: it asks the host's worker seam ({@code EngineContext.workers()}) for one
+ * supervised set of worker processes a pool (the unnamed {@code default} pool from the engine's options, and each named pool of the
+ * {@code pools} document). The binding owns its pools and its sessions.
  *
  * <p>The lifecycle rules, the meter, the failure words and the health are {@link EngineBase}'s: a binding extends it through the
  * constructor that takes the descriptor (one class serves every engine written in Python, so the descriptor is handed in, not read
@@ -46,142 +50,138 @@ import java.util.concurrent.TimeUnit;
  */
 public class PythonBinding extends EngineBase {
 
-    private final ClassLoader resources;
-    private final String node;
-    private volatile PythonPool pool;
-    private final boolean owns;
+    /** The pool that runs the code people write: strict where the host has it. Without it in {@code pools}, the unnamed pool serves them. */
+    static final String PEOPLE = "python";
+    /** The unnamed pool: the engine's own options. */
+    static final String DEFAULT = "default";
 
-    PythonBinding(Descriptor descriptor, PythonPool shared, String node, ClassLoader resources) {
+    private final ClassLoader resources;
+    private volatile Map<String, PoolSettings> settings = Map.of();
+    private volatile Map<String, PythonPool> pools = Map.of();
+    private volatile Workers workers = Workers.NONE;
+
+    /**
+     * @param resources the loader the engine JAR's worker package is read from
+     * @param node the node's name in logs (unused by the pool: the supervisor names its processes)
+     */
+    PythonBinding(Descriptor descriptor, String node, ClassLoader resources) {
         super(descriptor);
-        this.pool = shared;
-        this.owns = shared == null;
-        this.node = node;
         this.resources = resources;
     }
 
-    /** A binding on the host's shared pool (which the host started and stops). */
-    public static PythonBinding sharing(Descriptor descriptor, PythonPool pool) {
-        return new PythonBinding(descriptor, pool, "", null);
-    }
-
     /**
-     * A binding that makes its own pool at open from the engine's options, in the instance's work folder, and stops it at close.
+     * A binding on the host's worker seam: its pools are made at start from the engine's options (the unnamed pool, then the named {@code pools}),
+     * in the instance's work folder, and stopped at close.
      *
      * @param resources the loader the engine JAR's worker package is read from
      */
     public static PythonBinding owning(Descriptor descriptor, String node, ClassLoader resources) {
-        return new PythonBinding(descriptor, null, node, resources);
+        return new PythonBinding(descriptor, node, resources);
     }
 
-    /** Lifecycle 1: the options are checked and the pool is made, not yet started. */
+    /** Lifecycle 1: the options are checked and the host's worker seam is held; a host without one refuses in words (the engine is off there). */
     @Override
     protected void onInit(EngineContext ctx) throws EngineException {
         Descriptor descriptor = descriptor();
         if (descriptor.worker() == null || !descriptor.worker().startsWith("python:")) {
             throw new EngineException(Codes.REQUEST, Kind.REFUSED, "the descriptor of " + descriptor.id() + " names no python worker");
         }
-        if (!owns) {
-            return;
+        Workers w = ctx.workers();
+        if (w.offers().isEmpty()) {
+            throw new EngineException("ENG-7005", Kind.UNAVAILABLE, "this host starts no worker processes: the python engine cannot run here, "
+                    + "and is off on this host");
         }
-        PoolSettings s;
+        Map<String, PoolSettings> all = new LinkedHashMap<>();
         try {
-            s = PoolSettings.of(ctx.options());
+            PoolSettings base = PoolSettings.of(ctx.options());
+            all.put(DEFAULT, base);
+            all.putAll(PoolSettings.pools(ctx.options().all().get("pools"), base));
         } catch (IllegalArgumentException e) {
             throw new EngineException(Codes.REQUEST, Kind.REFUSED, "the options of " + descriptor.id() + " do not make a pool: " + e.getMessage());
         }
-        String entry = descriptor.worker().substring("python:".length());
-        PythonPool p = new PythonPool(s, ctx.workDir(), node.isEmpty() ? "node" : node, List.of(entry), resources);
-        try {
-            probe(s);
-        } catch (PoolException e) {
-            p.close();
-            throw e.toEngine();
-        }
-        this.pool = p;
+        this.workers = w;
+        this.settings = Map.copyOf(all);
     }
 
-    /** Lifecycle 2: the pool is up (the worker package extracted, the warm workers started). */
+    /** Lifecycle 2: the worker package is laid under the work folder and every pool is made (a pool the host cannot offer is off, in words). */
     @Override
     protected void onStart() throws EngineException {
-        PythonPool p = pool;
-        if (p == null) {
-            throw new EngineException("ENG-5020", Kind.REFUSED, "the python engine has no pool: its init found none");
+        EngineContext ctx = context();
+        Path work = ctx.workDir().toAbsolutePath().normalize();
+        String codePath;
+        try {
+            Folders.privateFolder(work);
+            Scratch.sweep(work.resolve("scratch"));
+            codePath = work.relativize(Sdk.install(work.resolve("sdk"), resources)).toString().replace('\\', '/');
+        } catch (java.io.IOException | RuntimeException e) {
+            throw new EngineException("ENG-5020", Kind.UNAVAILABLE, "the python engine's worker package could not be laid under " + work + ": " + e.getMessage());
         }
-        if (owns) {
-            try {
-                p.start();
-            } catch (PoolException e) {
-                p.close();
-                throw e.toEngine();
-            }
+        Map<String, PythonPool> made = new LinkedHashMap<>();
+        for (Map.Entry<String, PoolSettings> e : settings.entrySet()) {
+            made.put(e.getKey(), PythonPool.open(e.getKey(), e.getValue(), workers, work.resolve("scratch"), List.of(codePath)));
         }
+        this.pools = made;
     }
 
     /** Lifecycle 3: no new work; requests in flight finish; workers stay. */
     @Override
     protected void onSuspend() {
-        PythonPool p = pool;
-        if (p != null) {
-            p.suspend();
-        }
+        pools.values().forEach(PythonPool::suspend);
     }
 
     /** Lifecycle 4: cheap; the workers were kept. */
     @Override
     protected void onResume() {
-        PythonPool p = pool;
-        if (p != null) {
-            p.resume();
-        }
+        pools.values().forEach(PythonPool::resume);
     }
 
-    /** Lifecycle 5: no worker process is left (an owned pool is stopped and its extracted worker package removed; a shared pool is the host's). */
+    /** Lifecycle 5: no worker process is left (the pools are closed and the extracted worker package removed). */
     @Override
     protected void onShutdown() {
         EngineContext ctx = context();
-        PythonPool p = pool;
-        pool = owns ? null : p;
-        if (owns && p != null) {
-            p.close();
-            if (ctx != null) {
-                try {
-                    Folders.delete(ctx.workDir().resolve("sdk"));
-                } catch (java.io.IOException e) {
-                    System.getLogger(PythonBinding.class.getName()).log(System.Logger.Level.WARNING, "the worker package could not be removed: {0}", e.getMessage());
-                }
+        Map<String, PythonPool> made = pools;
+        pools = Map.of();
+        made.values().forEach(PythonPool::close);
+        if (ctx != null) {
+            try {
+                Folders.delete(ctx.workDir().resolve("sdk"));
+            } catch (java.io.IOException e) {
+                System.getLogger(PythonBinding.class.getName()).log(System.Logger.Level.WARNING, "the worker package could not be removed: {0}", e.getMessage());
             }
         }
     }
 
-    /** Why a running engine is impaired: its pool is not running (a pool the host stopped, or workers that could not be kept). */
+    /**
+     * Why a running engine is impaired, from the pools' own states ({@code Worker.status()}): a set whose breaker opened or that is stopped, and
+     * the pool the code people write runs in when the host cannot offer it. Another pool being off is in the notes, not in the health.
+     */
     @Override
     protected List<String> healthReasons() {
-        PythonPool p = pool;
-        return p != null && !p.running() ? List.of("worker pool: not running") : List.of();
+        List<String> why = new ArrayList<>();
+        PythonPool people = peoplePool();
+        for (PythonPool p : pools.values()) {
+            Worker.Status s = p.status();
+            if (p.offWords() != null) {
+                if (p == people) {
+                    why.add(p.offWords());
+                }
+            } else if (s.failed() || Worker.Status.STOPPED.equals(s.state())) {
+                why.add("worker pool " + p.name() + ": " + s.state() + (s.words() == null || s.words().isBlank() ? "" : " (" + s.words() + ")"));
+            }
+        }
+        return why;
     }
 
-    /** Python 3.10 or later must be there, and strict isolation only where the platform has it; said in words before any request. */
-    static void probe(PoolSettings s) {
-        try {
-            Process pr = new ProcessBuilder(s.command(), "-s", "-B", "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 3)")
-                    .redirectErrorStream(true).start();
-            if (!pr.waitFor(20, TimeUnit.SECONDS)) {
-                pr.destroyForcibly();
-                throw new PoolException(PoolException.Code.UNAVAILABLE, "'" + s.command() + "' did not answer within 20 s");
-            }
-            if (pr.exitValue() != 0) {
-                throw new PoolException(PoolException.Code.UNAVAILABLE, "'" + s.command() + "' is not Python 3.10 or later; set the option interpreter");
-            }
-        } catch (java.io.IOException e) {
-            throw new PoolException(PoolException.Code.UNAVAILABLE, "Python was not found ('" + s.command() + "'): set the option interpreter to a Python 3.10 or later");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new PoolException(PoolException.Code.CANCELLED, "interrupted while looking for Python");
-        }
-        if (s.strict() && !System.getProperty("os.name", "").toLowerCase().contains("linux")) {
-            throw new PoolException(PoolException.Code.UNAVAILABLE, "the strict sandbox (no network, files held by the kernel) is Linux only; "
-                    + "set the option isolation to standard for development");
-        }
+    /** The pool the code people write runs in: {@code python} when {@code pools} names it, else the unnamed pool; null before start. */
+    PythonPool peoplePool() {
+        Map<String, PythonPool> made = pools;
+        PythonPool p = made.get(PEOPLE);
+        return p != null ? p : made.get(DEFAULT);
+    }
+
+    /** A named pool, or null (for tests and Admin). */
+    PythonPool pool(String name) {
+        return pools.get(name);
     }
 
     @Override
@@ -192,7 +192,7 @@ public class PythonBinding extends EngineBase {
 
     /** A session on the pool: the caller has checked that the engine is serving. */
     Session open(EngineContext context, EngineMeter meter, Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
-        PythonPool p = pool;
+        PythonPool p = peoplePool();
         if (p == null) {
             throw new EngineException("ENG-5020", Kind.REFUSED, "the python engine has no pool; no session opens");
         }
@@ -220,8 +220,9 @@ public class PythonBinding extends EngineBase {
 
     @Override
     public List<String> notes() {
-        PythonPool p = pool;
-        return p == null ? List.of("python pool: not started") : p.notes();
+        List<String> notes = new ArrayList<>();
+        pools.values().forEach(p -> notes.addAll(p.notes()));
+        return notes.isEmpty() ? List.of("python pool: not started") : notes;
     }
 
     /** A missing input of the code table, in words (for hosts that show it before any ask). */
@@ -231,6 +232,7 @@ public class PythonBinding extends EngineBase {
 
     /** The pool's time budget, for a host's own timers. */
     Duration budget() {
-        return pool == null ? Duration.ZERO : pool.settings().timeout();
+        PythonPool p = peoplePool();
+        return p == null ? Duration.ZERO : p.settings().timeout();
     }
 }

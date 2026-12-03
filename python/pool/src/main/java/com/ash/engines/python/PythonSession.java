@@ -148,12 +148,7 @@ final class PythonSession implements Session, Explaining, Incremental {
             PoolRequest pr = new PoolRequest(scratch.dir().getFileName().toString(), "engine_python.engine:PythonEngine", output, params, request.actor(),
                     List.of(), request.visibility() == null ? "" : request.visibility().signature(), request.requestClass(), request.seed(), scratch, files,
                     control.deadline(), control::cancelled, p -> progress(control, p), s.cpuSeconds());
-            PoolResult result;
-            try {
-                result = pool.submit(pr);
-            } catch (PoolException e) {
-                throw e.toEngine();
-            }
+            PoolResult result = pool.submit(pr);
             if (!result.rows().isEmpty() && result.rows().get(0).get("error") instanceof Map<?, ?> err) {
                 throw failure(item, err);
             }
@@ -237,7 +232,7 @@ final class PythonSession implements Session, Explaining, Incremental {
                 continue;
             }
             try {
-                FrameFiles.write(table, cols, scratch.input(as), s.maxInputRows(), control, 0);
+                FrameFiles.write(table, cols, scratch.input(as), s.maxInputRows(), control, context.memory());
             } catch (IllegalArgumentException e) {
                 throw new EngineException(Codes.REQUEST, Kind.REFUSED, e.getMessage());
             }

@@ -50,4 +50,24 @@ class NamesNoHostTest {
         }
         assertEquals(List.of(), out, "sources that name a host");
     }
+
+    /**
+     * The python engine's pool names no host type and holds no process, thread or executor of its own, and reads no system property or
+     * environment variable: the host's supervisor starts, watches and ends its workers (the engine holds a {@code Worker}, never a process).
+     * The engine-host is a <em>test</em> dependency of the pool only.
+     */
+    @Test
+    void thePythonPoolNamesNoHostAndStartsNoProcess() {
+        Pattern forbidden = Pattern.compile("com[./]ash[./]engine[./]host|ProcessBuilder|Runtime\\.getRuntime|\\bThread\\b|Executors|System\\.getProperty|System\\.getenv");
+        List<String> out = new ArrayList<>();
+        for (Path p : Repo.files(Repo.ROOT.resolve("python/pool/src/main"), ".java")) {
+            if (forbidden.matcher(Repo.read(p)).find()) {
+                out.add(Repo.rel(p));
+            }
+        }
+        assertEquals(List.of(), out, "python pool sources that name a host type or start a process or thread");
+        String pom = Repo.read(Repo.ROOT.resolve("python/pool/pom.xml"));
+        assertEquals(1, Pattern.compile("<artifactId>engine-host</artifactId>").matcher(pom).results().count(), "the engine-host is named once");
+        assertEquals(true, pom.matches("(?s).*<artifactId>engine-host</artifactId><scope>test</scope>.*"), "the engine-host is a test dependency only");
+    }
 }

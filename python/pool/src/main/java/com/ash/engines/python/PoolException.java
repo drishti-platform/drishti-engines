@@ -96,7 +96,7 @@ public class PoolException extends RuntimeException {
             case LIMIT -> new EngineException(Codes.LIMIT, Kind.LIMIT, getMessage(), detail, this);
             case ENGINE -> new EngineException(Codes.ENGINE_REFUSED, Kind.REFUSED, getMessage(), detail, this);
             case INVALID -> new EngineException(Codes.PROTOCOL, Kind.FAILED, getMessage(), detail, this);
-            case OFF, UNAVAILABLE -> new EngineException(Codes.NO_PYTHON, Kind.UNAVAILABLE, getMessage(), detail, this);
+            case OFF, UNAVAILABLE -> new EngineException("ENG-7001", Kind.UNAVAILABLE, getMessage(), detail, this);
             case REFUSED -> new EngineException(Codes.REQUEST, Kind.REFUSED, getMessage(), detail, this);
             case FAILED -> new EngineException("ENG-9000", Kind.FAILED, getMessage(), detail, this);
         };

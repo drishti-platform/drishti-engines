@@ -24,21 +24,20 @@ import org.junit.jupiter.api.Test;
 class PoolSettingsTest {
 
     @Test
-    void theDefaultsAreDrishtisPythonPool() {
+    void theDefaultsAreTheUnnamedFirstPartyPool() {
         PoolSettings s = PoolSettings.defaults();
         assertThat(s.workersMax()).isEqualTo(4);
-        assertThat(s.isolation()).isEqualTo("strict");
+        assertThat(s.isolation()).isEqualTo("standard");
         assertThat(s.batchSlots()).isEqualTo(2);
         assertThat(s.timeout().toSeconds()).isEqualTo(60);
         assertThat(s.maxInputRows()).isEqualTo(50_000);
     }
 
     @Test
-    void strictNeedsAFreshChildAndWorkersAreBounded() {
-        assertThatThrownBy(() -> new PoolSettings("", 0, 1, 0, 0, 0, 0.5, java.time.Duration.ofMinutes(1), PoolSettings.Mode.WARM, "strict",
-                java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1), 1, 1, 1, 1, 1, 1, 1, 1, java.util.List.of()))
-                .hasMessageContaining("fresh child");
-        assertThatThrownBy(() -> PoolSettings.defaults().withWorkers(5, 2)).hasMessageContaining("max");
+    void workersAreBounded() {
+        assertThatThrownBy(() -> new PoolSettings(5, 2, 0, 0, 0, 0.5, java.time.Duration.ofMinutes(1), PoolSettings.Mode.AUTO, "standard",
+                java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(1), 1, 1, 1, 1, 1, java.util.List.of(),
+                java.util.List.of())).hasMessageContaining("max");
     }
 
     @Test

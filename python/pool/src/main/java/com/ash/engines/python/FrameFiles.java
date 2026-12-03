@@ -22,6 +22,7 @@ import com.ash.engine.EngineException;
 import com.ash.engine.EngineException.Kind;
 import com.ash.engine.Filter;
 import com.ash.engine.InputTable;
+import com.ash.engine.MemoryBudget;
 import com.ash.engine.Scan;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -80,7 +81,7 @@ final class FrameFiles {
      * Writes {@code table}'s {@code columns} to {@code file}. Refuses (PYT-2010) when the table has more than {@code maxRows} rows, before
      * reading any when the host knows the count, else when the count passes it while reading. Calls {@code control.check()} per batch.
      */
-    static Written write(InputTable table, List<Col> columns, Path file, int maxRows, Control control, long memoryLimit) throws EngineException {
+    static Written write(InputTable table, List<Col> columns, Path file, int maxRows, Control control, MemoryBudget memory) throws EngineException {
         if (table.rows() > maxRows) {
             throw tooMany(table.name(), table.rows(), maxRows);
         }
@@ -89,7 +90,9 @@ final class FrameFiles {
             fields.add(new Field(c.name(), FieldType.nullable(arrowType(c)), null));
         }
         long[] rows = {0};
-        try (BufferAllocator alloc = new RootAllocator(memoryLimit > 0 ? memoryLimit : Long.MAX_VALUE);
+        long limit = allocatorLimit(columns.size());
+        try (MemoryBudget.Reservation hold = memory.reserve(limit, "frame " + table.name());
+                BufferAllocator alloc = new RootAllocator(limit);
                 VectorSchemaRoot root = VectorSchemaRoot.create(new Schema(fields), alloc);
                 OutputStream out = Files.newOutputStream(file);
                 ArrowStreamWriter w = new ArrowStreamWriter(root, null, Channels.newChannel(out))) {
@@ -116,7 +119,7 @@ final class FrameFiles {
             throw new EngineException("ENG-9000", Kind.FAILED, "a frame could not be written for the worker: " + e.getCause().getMessage());
         } catch (IOException e) {
             throw new EngineException("ENG-9000", Kind.FAILED, "a frame could not be written for the worker: " + e.getMessage());
-        } catch (OutOfMemoryError e) {
+        } catch (OutOfMemoryError | org.apache.arrow.memory.OutOfMemoryException e) {
             throw new EngineException(Codes.FRAME_LIMIT, Kind.LIMIT, "the frame " + table.name() + " does not fit in the memory the hand-over may use");
         }
         try {
@@ -124,6 +127,11 @@ final class FrameFiles {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** The ceiling of one batch's off-heap vectors: the host's budget is asked for exactly this, and the allocator never goes past it. */
+    static long allocatorLimit(int columns) {
+        return Math.max(16L << 20, (long) BATCH_ROWS * Math.max(1, columns) * 64L);
     }
 
     private static EngineException tooMany(String name, long rows, int max) {

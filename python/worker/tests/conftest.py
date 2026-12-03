@@ -21,3 +21,4 @@ SDK = os.path.normpath(os.path.join(HERE, "..", "src"))
 for p in (SDK, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
+import wire  # noqa: E402,F401  (puts the supervisor's guard and channel on the path, as its boot.py does)

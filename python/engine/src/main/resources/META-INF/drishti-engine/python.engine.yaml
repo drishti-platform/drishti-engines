@@ -13,7 +13,7 @@
 # See the LICENSE file in the root of this repository for the full terms.
 engine: 1
 id: python
-version: 1.0.0
+version: 0.1.0
 title: People's Python
 about: >-
   Python code people write and an administrator approved (measures, derived columns, transforms, visuals, notebook cells and custom
@@ -21,7 +21,7 @@ about: >-
   contract, never configuration; its figures are explained by one counted opaque step that names the code and its hash.
 publisher: { id: com.ash.engines, name: Drishti Engines }
 product: drishti-engines
-api: "0.1.1"
+api: "0.1.2"
 platform: { tools: "1.1" }
 worker: python:engine_python.engine:PythonEngine
 codes: PYT
@@ -44,12 +44,11 @@ inputs:
     open: true
     mode: request
 options:
-  interpreter: { type: text, default: "", label: "Python interpreter", help: "The Python the workers run (3.10 or later); empty means python3 (python on Windows)." }
   workers-min: { type: int, default: 0, min: 0, max: 1024, label: "Workers kept warm" }
   workers-max: { type: int, default: 4, min: 1, max: 1024, label: "Most workers", help: "As many as this node should run; configuration only, there is no limit in the code." }
   memory-mb: { type: int, default: 6144, min: 0, unit: MB, label: "Memory per request", help: "The address space of one request; 0 means no limit." }
   cpu-seconds: { type: int, default: 120, min: 0, unit: s, label: "CPU time per request", help: "0 means no limit." }
-  recycle-after: { type: int, default: 200, min: 0, label: "Requests before a worker is replaced", help: "0 means 200, or 50 in warm mode." }
+  recycle-after: { type: int, default: 0, min: 0, label: "Requests before a worker is replaced", help: "0 means 200; a warm worker (no fork) that serves the code people write is replaced after every request, any other warm worker after 50." }
   batch-share: { type: number, default: 0.5, min: 0, max: 1, label: "Batch share", help: "The share of the workers batch requests may hold at once." }
   idle-stop-seconds: { type: int, default: 300, min: 1, unit: s, label: "Idle workers stop after" }
   mode:
@@ -57,24 +56,52 @@ options:
     options: [ auto, fork, warm ]
     default: auto
     label: Isolation of one request from the next
-    help: auto is fork where the platform has it (a fresh child per request) and warm on Windows (state reset, worker recycled).
+    help: auto is fork where the host offers it (a fresh child per request) and warm where it does not (state reset, worker recycled).
   isolation:
     type: enum
     options: [ standard, strict ]
-    default: strict
+    default: standard
     label: Sandbox
-    help: strict gives the worker no network at all and holds files to the request's folder by the kernel (Linux only; elsewhere nothing runs); standard is for development.
+    help: standard refuses the network, processes and writes outside the request's folder by an audit hook; strict also gives the worker no network at all and holds files to the request's folder by the kernel (Linux only; where the host does not offer it the pool is off, in words). A pool for code people write names strict itself.
   timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time budget of an interactive or event request" }
   timeout-batch-seconds: { type: int, default: 600, min: 1, unit: s, label: "Time budget of a batch request" }
   start-timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time a worker may take to start" }
-  max-inflight-per-user: { type: int, default: 4, min: 1, label: "One person's requests at once", help: "The rest wait behind other people's." }
-  queue-interactive: { type: int, default: 256, min: 0, label: "Waiting interactive requests", help: "A full queue answers ENG-5001 at once." }
-  queue-event: { type: int, default: 10000, min: 0, label: "Waiting event requests" }
-  queue-batch: { type: int, default: 100000, min: 0, label: "Waiting batch requests" }
+  max-inflight-per-user: { type: int, default: 4, min: 1, label: "One person's requests at once", help: "A request over it waits until its deadline, then ENG-5001." }
   max-result-mb: { type: int, default: 256, min: 1, unit: MB, label: "Largest result a worker may hand back" }
   max-input-rows: { type: int, default: 50000, min: 1, label: "Most rows of one frame handed to code" }
   max-rows: { type: int, default: 100000, min: 1, label: "Most rows a transform may return" }
   max-groups: { type: int, default: 5000, min: 1, label: "Most groups a measure may return" }
+  pools:
+    type: records
+    default: []
+    label: Named pools
+    help: >-
+      One supervised set of worker processes a name; each entry changes the engine's own settings above for that pool, and names the settings it changes
+      (workers-min, workers-max, memory-mb, cpu-seconds, recycle-after, batch-share, idle-stop-seconds, mode, isolation, timeout-seconds, timeout-batch-seconds,
+      start-timeout-seconds, max-inflight-per-user, max-result-mb, max-input-rows, max-rows, max-groups, packages, engines). The pool named python runs the code
+      people write: name it with isolation strict (Linux only; where the host does not offer it, the pool is off in words). Without it, the unnamed pool default (the
+      options above, standard isolation) runs everything. One pool off never turns another off. An unknown key is refused in words.
+    fields:
+      name: { type: text, required: true }
+      workers-min: { type: int }
+      workers-max: { type: int }
+      memory-mb: { type: int }
+      cpu-seconds: { type: int }
+      recycle-after: { type: int }
+      batch-share: { type: number }
+      idle-stop-seconds: { type: int }
+      mode: { type: text }
+      isolation: { type: text }
+      timeout-seconds: { type: int }
+      timeout-batch-seconds: { type: int }
+      start-timeout-seconds: { type: int }
+      max-inflight-per-user: { type: int }
+      max-result-mb: { type: int }
+      max-input-rows: { type: int }
+      max-rows: { type: int }
+      max-groups: { type: int }
+      packages: { type: list, items: text }
+      engines: { type: list, items: text }
   packages:
     type: list
     items: text

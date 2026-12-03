@@ -3,6 +3,28 @@
 
 ## 0.1.1-SNAPSHOT (unreleased)
 
+* The python engine on the worker seam (lane W2; engine API 0.1.2, host and kit 0.1.2.1): `PythonPool` is a pool of one `Worker` the host's
+  supervisor starts; `WorkerProcess` and `FairQueue` are deleted; the pool makes no process, thread or executor and reads no system
+  property or environment variable (`NamesNoHostTest` guards it; the engine-host is a test dependency of the pool only). The worker
+  speaks the supervisor's frames (`channel.py`); its `guard.py` is the supervisor's, so the engine's copy is deleted.
+* Named pools: the option `pools` (a map of pool name to settings; the unnamed pool is the engine's own options, now `standard` by
+  default). `auto` and `strict` resolve from `Workers.offers()`: strict where the host does not offer it, or strict with warm, is a pool
+  state `off` with its sentence (`ENG-7004`), never an exception, and one pool off never turns another off. The option `interpreter` is
+  removed (the host's one rule finds Python), and so are `queue-interactive`, `queue-event` and `queue-batch` (the supervisor's set queues
+  by class). The descriptor's `version` is the pom's (rule V4: 0.1.0) and its `api` is 0.1.2.
+* **Behaviour that changes (decision W-1):** the pool's own fair queue gave each person at most `max-inflight-per-user` running requests with
+  round robin among people. Kept: the cap, as one counter a person inside the engine (a request over it waits to its deadline, then
+  `ENG-5001`). Dropped: round robin among waiting people (the supervisor's set orders by class and knows no user); if round robin is
+  wanted it is a fairness key on `Worker.call`, a later engine release. Also not relayed: a worker's progress (the seam carries no progress
+  frame to the engine); the answer is the same.
+* The worker: a forked request child dies with its worker on Linux (`PR_SET_PDEATHSIG`; a worker killed by the host no longer leaves its
+  request running to answer no one); a cancel kills only that child. A warm worker that serves the python engine is replaced after every
+  call (`recycle-after` 1 unless the pool says otherwise): the wire has no way for a worker to retire itself, and the code people write
+  installs an audit hook that cannot be taken off. The code `PYT-3001` is retired (an unusable Python or sandbox is the supervisor's
+  `ENG-7001` and `ENG-7004`); the pool that is off answers `ENG-7004` in its sentence. A second instance of one engine id (the kit's
+  lifecycle law makes it) gets its own set name (`default-2`), the first being taken (`ENG-5020`).
+* Frame hand-over to a worker asks the context's memory budget for the allocator's ceiling and never goes past it (it was unbounded).
+
 * Workbooks name their row by key (engine kit 0.1.1, laws K1): every engine's book defines `KEY_<OUTPUT>_<KEYCOLUMN>` beside the
   `OUT_<OUTPUT>_<COLUMN>` of the row it names, and builds both names with `Cell.keyName` / `Cell.outName` (no `"OUT_` literal remains;
   `WorkbookNamesOneHomeTest` guards it). The query workbook names the first row that has a number, not `$D$2` by assumption. No engine

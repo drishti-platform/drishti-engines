@@ -267,8 +267,8 @@ cases:
     source: "Drishti test_python_engine: a visual item asked as a measure is refused in words"
     request: { outputs: [ measure ], params: { item: t-vis-echarts, tables: [ { name: trades, columns: [ "desk:string", "pnl1d:number" ] } ], frame: trades, inputs: [ pnl1d ], group-by: [ desk ] }, visibility: all, seed: 0 }
     expect: { refused: PYT-4001 }
-  - id: no-python-at-the-named-interpreter
-    source: "pool rules: Python that cannot be found is said in words, never a hang"
-    given: { options: { isolation: standard, interpreter: /no/such/python } }
+  - id: a-pool-the-host-cannot-offer-is-off-in-words
+    source: "pool rules: the pool for code people write, strict, with a warm worker is a pool state off with its sentence, never a hang or an exception"
+    given: { options: { pools: [ { name: python, isolation: strict, mode: warm } ] } }
     request: { outputs: [ measure ], params: { item: t-measure, tables: [ { name: trades, columns: [ "desk:string", "pnl1d:number" ] } ], frame: trades, inputs: [ pnl1d ], group-by: [ desk ] }, visibility: all, seed: 0 }
-    expect: { refused: PYT-3001 }
+    expect: { refused: ENG-7004 }
