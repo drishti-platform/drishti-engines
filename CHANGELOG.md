@@ -8,11 +8,10 @@
   `engines-python`) is the one JAR: descriptor, worker package, the pool and binding, and `PythonEngine` (no-arg, registered in
   `META-INF/services/com.ash.engine.Engine` like every engine). The `worker:` line is gone from the descriptor, the separate `python/pool`
   module and the kit stand-in `PythonKitEngine` are deleted (one way). The kit runs on the packaged JAR (`KitRun.jar`, as `engine tck run`
-  does); it passes there, with the one Observability check still set aside until engine 0.1.3.
-* To pass the kit's JAR scan the JAR holds no third-party code: the Arrow hand-over is written by `ArrowIpc` (the Java twin of the worker's
-  own `arrow.py` writer; no Arrow, netty or JSON library), and the pool reads its time from the engine context's clock. **Behaviour that
-  changes:** a request's own deadline (the host's) is the one the supervisor holds a call to and now stands in for the pool's `timeout-seconds`
-  budget; the budget applies when the request names no deadline (a budget counted on the context clock is a point on a clock that need not be
+  does); its pass is BLOCKED, see below.
+* **Open, engine 0.1.3:** the frame hand-over writes Arrow (`FrameFiles`), and engine-api 0.1.2 gives an engine no Arrow surface (tables are Java arrays and NIO buffers, no allocator) while the host's engine loader shares no `org.apache.arrow`, so on a host or the tck CLI the JAR cannot load `FrameFiles`; bundling Arrow fails the JAR scan (links closed, contained, deterministic, static state). A hand-written IPC writer was tried and removed (own protocol code). Needs a host-provided Arrow surface.
+* The pool reads its time from the engine context's clock (the kit's JAR scan rejects `Instant.now`). **Behaviour that changes:** a request's own
+  deadline (the host's) is the one the supervisor holds a call to and now stands in for the pool's `timeout-seconds` budget; the budget applies when the request names no deadline (a budget counted on the context clock is a point on a clock that need not be
   the host's wall clock, as the kit's fixed one).
 * The python engine on the worker seam (lane W2; engine API 0.1.2, host and kit 0.1.2.1): `PythonPool` is a pool of one `Worker` the host's
   supervisor starts; `WorkerProcess` and `FairQueue` are deleted; the pool makes no process, thread or executor and reads no system

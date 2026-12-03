@@ -28,4 +28,4 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
   The worker's tests find them in `DRISHTI_WORKER_LIB` (a folder) or `DRISHTI_ENGINE_HOST_JAR` (the engine-host JAR), else a drishti-engine checkout beside this one.
 * Hand-over: Arrow IPC files in a per-request private scratch folder (worker has its own pure-Python codec).
 * Kit cases recorded from Drishti's tests: `engine/tck/cases/python/items.yaml`; worker tests in `worker/tests`.
-* One JAR, no third-party code inside it (the kit's scan reads every class): the pool starts no process (the host's worker seam does) and the Arrow hand-over is written by `ArrowIpc`. The kit runs on the packaged JAR; `DRISHTI_PYTHON` names the interpreter the kit's host uses.
+* One JAR, no third-party code inside it (the kit's scan reads every class): the pool starts no process (the host's worker seam does); the Arrow hand-over awaits a host-provided Arrow surface (engine 0.1.3). The kit runs on the packaged JAR; `DRISHTI_PYTHON` names the interpreter the kit's host uses.
