@@ -35,7 +35,7 @@ A minimal Transform::
         return out[out["mtm"].abs() > float(params.get("min", 0))]
 
 The sandbox, from the outside in: the pool runs with ``isolation: strict`` (the worker has no network at all, and each request's fork child is
-held by the kernel to its scratch folder and the Python installation: ``guard.py``); the child has CPU, memory, file-size and open-file
+held by the kernel to its scratch folder and the Python installation: the supervisor's ``guard.py``); the child has CPU, memory, file-size and open-file
 limits of the item's own (no more than the pool's); an audit hook refuses sockets, processes, the dynamic loader and file access outside
 those folders, in words; the author's ``import`` admits only the packages the manifest lists (from the pinned allow-list the host checks)
 and a short list of safe standard-library modules; ``exec``, ``eval`` and ``compile`` are not given. A failure of the author's code is an
@@ -54,7 +54,7 @@ import sys
 import time
 import traceback
 
-from .contract import Engine, Inputs, Progress, Request, Result
+from .contract import Engine, Inputs, Progress, Request, Result, retire_worker
 
 FILE = "<python-item>"
 RESULT_FILE = "result.parquet"
@@ -165,6 +165,7 @@ def _install_hook(tmp: str) -> None:
                 raise Denied(f"{event} on {p} is not allowed")
 
     sys.addaudithook(hook)
+    retire_worker()                                        # the hook is for this scratch folder only: a warm worker takes no other request
 
 
 def _guard(allowed: set[str], real_import):

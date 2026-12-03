@@ -44,7 +44,7 @@ import json
 import math
 import os
 
-from . import arrow, items, pivot_fn
+from . import frames, items, pivot_fn
 from .contract import ComputeError, Engine, Inputs, Progress, Request, Result
 
 ITEM_KINDS = {"measure": "measure", "column": "column", "transform": "transform", "visual": "visual", "cell": "cell"}
@@ -120,10 +120,10 @@ class PythonEngine(Engine):
         if not a.get("ok"):
             return Result(rows=[{"error": {k: a.get(k) for k in ("kind", "error", "traceback")}}], meta=self._meta(code))
         shape = getattr(self, "_shape_" + req.kind)
-        rows, meta = shape(name, code, a, req)
+        out, meta = shape(name, code, a, req)
         meta.update(self._meta(code))
         meta["ms"] = a.get("ms")
-        return Result(rows=rows, meta=meta)
+        return Result(tables=out, meta=meta) if isinstance(out, dict) else Result(rows=out, meta=meta)
 
     @staticmethod
     def _meta(code: dict) -> dict:
@@ -142,20 +142,18 @@ class PythonEngine(Engine):
         return rows, {"type": a.get("type")}
 
     def _shape_transform(self, name, code, a, req):
-        cells = None
-        path = os.path.join(req.scratch, "out", items.RESULT_FILE)
-        try:
-            import pyarrow.parquet as pq  # noqa: WPS433
-            cells = pq.read_table(path).to_pylist()
-        except ImportError:
-            cells = None
-        if cells is None:                       # no pyarrow: the head only, and the answer says so
-            names = [c["name"] for c in a["columns"]]
-            cells = [dict(zip(names, r)) for r in a.get("head") or []]
+        """The rows of the result as a table file ``out/transform.arrows`` (ITEM, ROW, CELLS: the descriptor's schema), which the host reads
+        in place: no rows in the answer's JSON."""
+        pa = frames.pa
+        import pyarrow.parquet as pq  # noqa: WPS433
+        cells = pq.read_table(os.path.join(req.scratch, "out", items.RESULT_FILE)).to_pylist()
         cap = int((req.params.get("limits") or {}).get("max_rows") or 100_000)
-        rows = [{"ITEM": name, "ROW": i, "CELLS": json.dumps(_plain_row(c), separators=(",", ":"), ensure_ascii=False, allow_nan=False)}
-                for i, c in enumerate(cells[:cap])]
-        return rows, {"columns": a["columns"], "rows": a["rows"], "truncated": len(cells) < a["rows"]}
+        cells = cells[:cap]
+        table = pa.table({
+            "ITEM": pa.array([name] * len(cells), pa.string()),
+            "ROW": pa.array(range(len(cells)), pa.int64()),
+            "CELLS": pa.array([json.dumps(_plain_row(c), separators=(",", ":"), ensure_ascii=False, allow_nan=False) for c in cells], pa.string())})
+        return {"transform": table}, {"columns": a["columns"], "rows": a["rows"]}
 
     def _shape_visual(self, name, code, a, req):
         kind = a["kind"]
@@ -199,9 +197,10 @@ class PythonEngine(Engine):
         if not frame:
             raise ComputeError("a function is asked over one frame: name it in the parameter frame")
         table = inputs.table(frame)
+        pa = frames.pa
         by = [str(c) for c in p.get("group_by") or []]
-        names = list(fn.meta.get("inputs") or {}) or [c for c in table.names if c not in by]
-        missing = [c for c in names + by if c not in table.names]
+        names = list(fn.meta.get("inputs") or {}) or [c for c in table.column_names if c not in by]
+        missing = [c for c in names + by if c not in table.column_names]
         if missing:
             raise ComputeError(f"the frame lacks the column(s) {missing} the function needs")
         shards = max(1, min(MAX_SHARDS, int(p.get("shards") or DEFAULT_SHARDS)))
@@ -209,10 +208,10 @@ class PythonEngine(Engine):
             shards = 1
         size = max(1, int(p.get("batch-rows") or 65_536))
         groups: dict[tuple, list[int]] = {}
-        keys = [table.column(c).to_list() for c in by]
-        for r in range(len(table)):
+        keys = [table.column(c).to_pylist() for c in by]
+        for r in range(table.num_rows):
             groups.setdefault(tuple(k[r] for k in keys), []).append(r)
-        cols = {c: table.column(c).to_list() for c in names}
+        wanted = table.select(names)
         rows = []
         try:
             for done, (key, idx) in enumerate(sorted(groups.items(), key=lambda kv: tuple("" if v is None else str(v) for v in kv[0])), 1):
@@ -224,7 +223,7 @@ class PythonEngine(Engine):
                         part = piece[at:at + size]
                         if not part:
                             continue
-                        sub = arrow.Table([_column_of(table.column(c), [cols[c][i] for i in part]) for c in names])
+                        sub = wanted.take(pa.array(part, pa.int64()))
                         s = fn.add(s, pivot_fn.Batch(sub, names))
                     state = s if state is None else fn.merge(state, s)
                 rows.append({"ITEM": name, "GROUP": _group_text(key), "VALUE": fn.finish(state), "CODE": code.get("hash")})
@@ -245,16 +244,3 @@ def _plain_row(row: dict) -> dict:
             v = v.hex()
         out[str(k)] = v
     return out
-
-
-def _column_of(like: "arrow.Column", values: list) -> "arrow.Column":
-    """A column of the same name and type as ``like`` holding ``values``."""
-    t = like.type
-    if t == arrow.INT64:
-        return arrow.int64(like.name, values)
-    if t == arrow.FLOAT64:
-        return arrow.float64(like.name, values)
-    if t == arrow.BOOL:
-        return arrow.boolean(like.name, values)
-    return arrow.utf8(like.name, values)
-

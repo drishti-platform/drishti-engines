@@ -5,10 +5,22 @@
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>com.ash.engines</groupId><artifactId>engines-python-parent</artifactId><version>0.1.0-SNAPSHOT</version></parent>
+  <parent><groupId>com.ash.engines</groupId><artifactId>engines-python-parent</artifactId><version>0.1.0</version></parent>
   <artifactId>engines-python</artifactId>
-  <name>Drishti Engines: python engine JAR (descriptor and worker package; no Java class)</name>
-  <description>The engine as a host loads it: the descriptor and the Python worker package as resources. It registers no Java class (the descriptor carries worker:), so the kit's scan has no process call to find; the host-side process binding is engines-python-pool.</description>
+  <name>Drishti Engines: python engine (one self-contained JAR)</name>
+  <description>The python engine as a host loads it: ONE JAR with the descriptor, the Python worker package, the process-pool binding (PythonEngine, registered in META-INF/services like every engine), and no Arrow code at all: tables travel as the host's table files (engine API 0.1.3, EngineContext.tableFiles()) and the worker reads and writes them with pyarrow. engine-api and tools-xlsx are provided by the host. The binding starts no process: the host's worker seam does.</description>
+  <properties>
+    <engine.cases.dir>${project.basedir}/tck/cases</engine.cases.dir>
+  </properties>
+  <dependencies>
+    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-api</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
+    <!-- test scope only: the integration tests make a real Supervisor (the host's part) to run the engine against; the kit and its CLI harness (the kit's host carries Arrow; the engine never links it) -->
+    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-host</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-tck</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
+  </dependencies>
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
@@ -21,8 +33,27 @@
     <plugins>
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>
-        <version>3.4.2</version>
-        <configuration><archive><manifestEntries><Engine-Api>0.1</Engine-Api></manifestEntries></archive></configuration>
+        <configuration><archive><manifestEntries><Engine-Api>0.1.3</Engine-Api></manifestEntries></archive></configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-Djava.io.tmpdir=${project.build.directory}/tmp</argLine>
+        </configuration>
+      </plugin>
+      <plugin>
+        <!-- the kit on the packaged JAR, as a host will meet it: after package, before install -->
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+        <configuration>
+          <tempDir>tmp</tempDir>
+          <argLine>--add-opens=java.base/java.nio=ALL-UNNAMED -Djava.io.tmpdir=${project.build.directory}/tmp</argLine>
+          <systemPropertyVariables>
+            <engine.jar>${project.build.directory}/${project.build.finalName}.jar</engine.jar>
+            <engine.cases>${engine.cases.dir}</engine.cases>
+            <engine.kit.out>${project.build.directory}/kit</engine.kit.out>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
     </plugins>
   </build>

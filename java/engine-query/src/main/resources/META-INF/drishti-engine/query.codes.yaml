@@ -1,0 +1,22 @@
+# Drishti Engines · first-party engines by contract.
+#
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>.
+# All rights reserved.
+#
+# PROPRIETARY AND CONFIDENTIAL.
+#
+# This file is the confidential and proprietary property of Ashutosh Sinha.
+# Unauthorised copying, use, modification, distribution or disclosure of this
+# file, via any medium, is strictly prohibited except with the express prior
+# written permission of the copyright holder.
+#
+# See the LICENSE file in the root of this repository for the full terms.
+codes:
+  - { code: QRY-1001, kind: REFUSED, meaning: "A request gives exactly one of view, query and derived; this one gives none or several." }
+  - { code: QRY-1003, kind: REFUSED, meaning: "A formula or a document does not read: the words say where." }
+  - { code: QRY-1004, kind: REFUSED, meaning: "A function is not known, or an aggregate is used where it cannot be (inside an aggregate, or a non-aggregate where one is needed)." }
+  - { code: QRY-1005, kind: REFUSED, meaning: "A measure names itself, directly or through others, or two values are called the same." }
+  - { code: QRY-2001, kind: LIMIT, meaning: "The answer would have more cells than the limit allows." }
+  - { code: QRY-2002, kind: LIMIT, meaning: "The answer would have more cells of holistic measures (median, percentile) than the limit allows." }
+  - { code: QRY-3004, kind: UNAVAILABLE, meaning: "Changes was asked and the host offers no answer of this engine at the other date." }
+  - { code: QRY-4001, kind: REFUSED, meaning: "The document asks for rows as they are: this engine answers groups, never row detail." }

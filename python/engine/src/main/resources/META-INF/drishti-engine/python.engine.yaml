@@ -13,7 +13,7 @@
 # See the LICENSE file in the root of this repository for the full terms.
 engine: 1
 id: python
-version: 1.0.0
+version: 0.1.0
 title: People's Python
 about: >-
   Python code people write and an administrator approved (measures, derived columns, transforms, visuals, notebook cells and custom
@@ -21,9 +21,8 @@ about: >-
   contract, never configuration; its figures are explained by one counted opaque step that names the code and its hash.
 publisher: { id: com.ash.engines, name: Drishti Engines }
 product: drishti-engines
-api: "0.1"
+api: "0.1.3"
 platform: { tools: "1.1" }
-worker: python:engine_python.engine:PythonEngine
 codes: PYT
 snapshot:
   dimensions: [ { name: date, type: date, label: Business date } ]
@@ -44,37 +43,64 @@ inputs:
     open: true
     mode: request
 options:
-  interpreter: { type: text, default: "", label: Python interpreter, help: The Python the workers run (3.10 or later); empty means python3 (python on Windows). }
-  workers-min: { type: int, default: 0, min: 0, max: 1024, label: Workers kept warm }
-  workers-max: { type: int, default: 4, min: 1, max: 1024, label: Most workers, help: As many as this node should run; configuration only, there is no limit in the code. }
-  memory-mb: { type: int, default: 6144, min: 0, unit: MB, label: Memory per request, help: The address space of one request; 0 means no limit. }
-  cpu-seconds: { type: int, default: 120, min: 0, unit: s, label: CPU time per request, help: 0 means no limit. }
-  recycle-after: { type: int, default: 200, min: 0, label: Requests before a worker is replaced, help: 0 means 200, or 50 in warm mode. }
-  batch-share: { type: number, default: 0.5, min: 0, max: 1, label: Batch share, help: The share of the workers batch requests may hold at once. }
-  idle-stop-seconds: { type: int, default: 300, min: 1, unit: s, label: Idle workers stop after }
+  workers-min: { type: int, default: 0, min: 0, max: 1024, label: "Workers kept warm" }
+  workers-max: { type: int, default: 4, min: 1, max: 1024, label: "Most workers", help: "As many as this node should run; configuration only, there is no limit in the code." }
+  memory-mb: { type: int, default: 6144, min: 0, unit: MB, label: "Memory per request", help: "The address space of one request; 0 means no limit." }
+  cpu-seconds: { type: int, default: 120, min: 0, unit: s, label: "CPU time per request", help: "0 means no limit." }
+  recycle-after: { type: int, default: 0, min: 0, label: "Requests before a worker is replaced", help: "0 means 200; a warm worker (no fork) that serves the code people write is replaced after every request, any other warm worker after 50." }
+  batch-share: { type: number, default: 0.5, min: 0, max: 1, label: "Batch share", help: "The share of the workers batch requests may hold at once." }
+  idle-stop-seconds: { type: int, default: 300, min: 1, unit: s, label: "Idle workers stop after" }
   mode:
     type: enum
     options: [ auto, fork, warm ]
     default: auto
     label: Isolation of one request from the next
-    help: auto is fork where the platform has it (a fresh child per request) and warm on Windows (state reset, worker recycled).
+    help: auto is fork where the host offers it (a fresh child per request) and warm where it does not (state reset, worker recycled).
   isolation:
     type: enum
     options: [ standard, strict ]
-    default: strict
+    default: standard
     label: Sandbox
-    help: strict gives the worker no network at all and holds files to the request's folder by the kernel (Linux only; elsewhere nothing runs); standard is for development.
-  timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: Time budget of an interactive or event request }
-  timeout-batch-seconds: { type: int, default: 600, min: 1, unit: s, label: Time budget of a batch request }
-  start-timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: Time a worker may take to start }
-  max-inflight-per-user: { type: int, default: 4, min: 1, label: One person's requests at once, help: The rest wait behind other people's. }
-  queue-interactive: { type: int, default: 256, min: 0, label: Waiting interactive requests, help: A full queue answers ENG-5001 at once. }
-  queue-event: { type: int, default: 10000, min: 0, label: Waiting event requests }
-  queue-batch: { type: int, default: 100000, min: 0, label: Waiting batch requests }
-  max-result-mb: { type: int, default: 256, min: 1, unit: MB, label: Largest result a worker may hand back }
-  max-input-rows: { type: int, default: 50000, min: 1, label: Most rows of one frame handed to code }
-  max-rows: { type: int, default: 100000, min: 1, label: Most rows a transform may return }
-  max-groups: { type: int, default: 5000, min: 1, label: Most groups a measure may return }
+    help: standard refuses the network, processes and writes outside the request's folder by an audit hook; strict also gives the worker no network at all and holds files to the request's folder by the kernel (Linux only; where the host does not offer it the pool is off, in words). A pool for code people write names strict itself.
+  timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time budget of an interactive or event request", help: "Applies to a request that names no deadline; a request's own deadline replaces it." }
+  timeout-batch-seconds: { type: int, default: 600, min: 1, unit: s, label: "Time budget of a batch request" }
+  start-timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time a worker may take to start" }
+  max-inflight-per-user: { type: int, default: 4, min: 1, label: "One person's requests at once", help: "A request over it waits until its deadline, then ENG-5001." }
+  max-result-mb: { type: int, default: 256, min: 1, unit: MB, label: "Largest result a worker may hand back" }
+  max-input-rows: { type: int, default: 50000, min: 1, label: "Most rows of one frame handed to code" }
+  max-rows: { type: int, default: 100000, min: 1, label: "Most rows a transform may return" }
+  max-groups: { type: int, default: 5000, min: 1, label: "Most groups a measure may return" }
+  pools:
+    type: records
+    default: []
+    label: Named pools
+    help: >-
+      One supervised set of worker processes a name; each entry changes the engine's own settings above for that pool, and names the settings it changes
+      (workers-min, workers-max, memory-mb, cpu-seconds, recycle-after, batch-share, idle-stop-seconds, mode, isolation, timeout-seconds, timeout-batch-seconds,
+      start-timeout-seconds, max-inflight-per-user, max-result-mb, max-input-rows, max-rows, max-groups, packages, engines). The pool named python runs the code
+      people write and is strict unless its entry says another isolation explicitly (strict is Linux only; where the host does not offer it, the pool is off in
+      words). Without such an entry the code people write runs in an implicit strict pool made on first use with the unnamed pool's sizes, never in the unnamed pool (standard). One pool off never turns another off. An unknown key is refused in words.
+    fields:
+      name: { type: text, required: true }
+      workers-min: { type: int }
+      workers-max: { type: int }
+      memory-mb: { type: int }
+      cpu-seconds: { type: int }
+      recycle-after: { type: int }
+      batch-share: { type: number }
+      idle-stop-seconds: { type: int }
+      mode: { type: text }
+      isolation: { type: text }
+      timeout-seconds: { type: int }
+      timeout-batch-seconds: { type: int }
+      start-timeout-seconds: { type: int }
+      max-inflight-per-user: { type: int }
+      max-result-mb: { type: int }
+      max-input-rows: { type: int }
+      max-rows: { type: int }
+      max-groups: { type: int }
+      packages: { type: list, items: text }
+      engines: { type: list, items: text }
   packages:
     type: list
     items: text
@@ -82,10 +108,10 @@ options:
     label: Packages approved code may import
     help: The pinned allow-list besides the safe standard library; an item lists the subset it needs.
 params:
-  item: { type: text, required: true, label: Code item, help: The name of an approved code item. }
-  version: { type: text, label: Version, help: An approved version of the item; empty means its highest. }
-  inputs: { type: list, items: text, default: [], label: Input columns, help: The columns of the frame the code reads. }
-  group-by: { type: list, items: text, default: [], label: Group by, help: The columns whose values make a group. }
+  item: { type: text, required: true, label: "Code item", help: "The name of an approved code item." }
+  version: { type: text, label: "Version", help: "An approved version of the item; empty means its highest." }
+  inputs: { type: list, items: text, default: [], label: "Input columns", help: "The columns of the frame the code reads." }
+  group-by: { type: list, items: text, default: [], label: "Group by", help: "The columns whose values make a group." }
   tables:
     type: records
     label: Tables
@@ -94,9 +120,9 @@ params:
       name: { type: text, required: true }
       as: { type: text }
       columns: { type: list, items: text, default: [] }
-  frame: { type: text, label: Main frame, help: The as of the table a measure, column, visual, cell or function reads. }
-  frames: { type: list, items: text, default: [], label: Input frames, help: The as of each table a transform reads, in order. }
-  names: { type: list, items: text, default: [], label: Input names, help: The names a transform's build(inputs, params) finds its frames by. }
+  frame: { type: text, label: "Main frame", help: "The as of the table a measure, column, visual, cell or function reads." }
+  frames: { type: list, items: text, default: [], label: "Input frames", help: "The as of each table a transform reads, in order." }
+  names: { type: list, items: text, default: [], label: "Input names", help: "The names a transform's build(inputs, params) finds its frames by." }
   extracts:
     type: document
     schema: { type: object }
@@ -112,9 +138,9 @@ params:
     schema: { type: object }
     label: Code parameters
     help: The item's own parameters, handed to it as params.
-  format: { type: enum, options: [ echarts, vega-lite, drishti-chart, svg, png ], default: drishti-chart, label: Visual format }
-  shards: { type: int, default: 1, min: 1, max: 64, label: Shards, help: A function's rows are cut into this many pieces, added apart and merged in order; a mergeable function gives the same figure as one pass. }
-  batch-rows: { type: int, default: 65536, min: 1, label: Rows per batch, help: The size of a batch a function is fed. }
+  format: { type: enum, options: [ echarts, vega-lite, drishti-chart, svg, png ], default: drishti-chart, label: "Visual format" }
+  shards: { type: int, default: 1, min: 1, max: 64, label: "Shards", help: "A function's rows are cut into this many pieces, added apart and merged in order; a mergeable function gives the same figure as one pass." }
+  batch-rows: { type: int, default: 65536, min: 1, label: "Rows per batch", help: "The size of a batch a function is fed." }
 outputs:
   measure:
     title: Measure by group
@@ -123,10 +149,10 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM, GROUP ]
     columns:
-      - { name: ITEM,  type: string, nullable: false, label: Item }
-      - { name: GROUP, type: string, nullable: false, label: Group }
-      - { name: VALUE, type: number, nullable: true, label: Value, measure: true, exact: "relative:1e-12" }
-      - { name: CODE,  type: string, nullable: false, label: Code hash }
+      - { name: ITEM,  type: string, nullable: false, label: "Item" }
+      - { name: GROUP, type: string, nullable: false, label: "Group" }
+      - { name: VALUE, type: number, nullable: true, label: "Value", measure: true, exact: bits }
+      - { name: CODE,  type: string, nullable: false, label: "Code hash" }
   column:
     title: Derived column
     about: One value per input row from approved column code (derive); a number in VALUE, any other value as text in TEXT.
@@ -134,10 +160,10 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM, ROW ]
     columns:
-      - { name: ITEM,  type: string,  nullable: false, label: Item }
-      - { name: ROW,   type: integer, nullable: false, label: Row }
-      - { name: VALUE, type: number,  nullable: true, label: Value, measure: true, exact: "relative:1e-12" }
-      - { name: TEXT,  type: string,  nullable: true, label: Text }
+      - { name: ITEM,  type: string,  nullable: false, label: "Item" }
+      - { name: ROW,   type: integer, nullable: false, label: "Row" }
+      - { name: VALUE, type: number,  nullable: true, label: "Value", measure: true, exact: bits }
+      - { name: TEXT,  type: string,  nullable: true, label: "Text" }
   transform:
     title: Transform
     about: The rows of a table made by approved transform code (run or build). CELLS is one row as a JSON object; the answer's notes give the columns and their types.
@@ -145,9 +171,9 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM, ROW ]
     columns:
-      - { name: ITEM,  type: string,  nullable: false, label: Item }
-      - { name: ROW,   type: integer, nullable: false, label: Row }
-      - { name: CELLS, type: string,  nullable: false, label: Row as JSON }
+      - { name: ITEM,  type: string,  nullable: false, label: "Item" }
+      - { name: ROW,   type: integer, nullable: false, label: "Row" }
+      - { name: CELLS, type: string,  nullable: false, label: "Row as JSON" }
   visual:
     title: Visual
     about: A chart made by approved visual code, as data: a drishti-chart, ECharts or Vega-Lite specification (JSON), SVG text or PNG (base64); never script or HTML.
@@ -155,9 +181,9 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM ]
     columns:
-      - { name: ITEM, type: string, nullable: false, label: Item }
-      - { name: KIND, type: string, nullable: false, label: Kind }
-      - { name: SPEC, type: string, nullable: false, label: Specification }
+      - { name: ITEM, type: string, nullable: false, label: "Item" }
+      - { name: KIND, type: string, nullable: false, label: "Kind" }
+      - { name: SPEC, type: string, nullable: false, label: "Specification" }
   cell:
     title: Notebook cell
     about: What an approved notebook cell printed and the table its result holds (JSON).
@@ -165,9 +191,9 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM ]
     columns:
-      - { name: ITEM,   type: string, nullable: false, label: Item }
-      - { name: STDOUT, type: string, nullable: false, label: Printed }
-      - { name: RESULT, type: string, nullable: true, label: Result table as JSON }
+      - { name: ITEM,   type: string, nullable: false, label: "Item" }
+      - { name: STDOUT, type: string, nullable: false, label: "Printed" }
+      - { name: RESULT, type: string, nullable: true, label: "Result table as JSON" }
   function:
     title: Custom aggregate by group
     about: One number per group from an approved custom aggregate function (start, add, merge, finish) over the frame's rows.
@@ -175,10 +201,10 @@ outputs:
     needs: [ code, frames ]
     key: [ ITEM, GROUP ]
     columns:
-      - { name: ITEM,  type: string, nullable: false, label: Item }
-      - { name: GROUP, type: string, nullable: false, label: Group }
-      - { name: VALUE, type: number, nullable: true, label: Value, measure: true, exact: "relative:1e-12" }
-      - { name: CODE,  type: string, nullable: false, label: Code hash }
+      - { name: ITEM,  type: string, nullable: false, label: "Item" }
+      - { name: GROUP, type: string, nullable: false, label: "Group" }
+      - { name: VALUE, type: number, nullable: true, label: "Value", measure: true, exact: bits }
+      - { name: CODE,  type: string, nullable: false, label: "Code hash" }
   check:
     title: Static check
     about: The problems a static check finds in an approved item's source against the interface and the allow-list; nothing runs.
@@ -186,13 +212,13 @@ outputs:
     needs: [ code ]
     key: [ ITEM, N ]
     columns:
-      - { name: ITEM,    type: string,  nullable: false, label: Item }
-      - { name: N,       type: integer, nullable: false, label: Number }
-      - { name: LEVEL,   type: string,  nullable: true, label: Level }
-      - { name: CODE,    type: string,  nullable: true, label: Code }
-      - { name: PATH,    type: string,  nullable: true, label: Where }
-      - { name: MESSAGE, type: string,  nullable: false, label: Problem }
-capabilities: [ explain, workbook, incremental, process ]
+      - { name: ITEM,    type: string,  nullable: false, label: "Item" }
+      - { name: N,       type: integer, nullable: false, label: "Number" }
+      - { name: LEVEL,   type: string,  nullable: true, label: "Level" }
+      - { name: CODE,    type: string,  nullable: true, label: "Code" }
+      - { name: PATH,    type: string,  nullable: true, label: "Where" }
+      - { name: MESSAGE, type: string,  nullable: false, label: "Problem" }
+capabilities: [ explain, workbook, incremental ]
 limits:
   memory: { fixed-bytes: 65536, per-row-bytes: { code: 4096 } }
   cancel-latency: 1s

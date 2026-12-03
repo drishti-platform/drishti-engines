@@ -28,7 +28,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import arrow
+from . import frames
 
 _CACHES: list[Any] = []
 
@@ -41,6 +41,19 @@ def register_cache(cache: Any) -> Any:
     """Registers an object with ``clear()`` (a dict, an lru_cache'd function) to be cleared between requests on a warm worker."""
     _CACHES.append(cache)
     return cache
+
+
+_RETIRE = []
+
+
+def retire_worker() -> None:
+    """An engine calls this when it did something that cannot be taken back in this process (an audit hook): a warm worker is replaced after the request."""
+    _RETIRE.append(True)
+
+
+def must_retire() -> bool:
+    """True once an engine asked for the worker to be replaced; read by the worker after each warm request."""
+    return bool(_RETIRE)
 
 
 def clear_caches() -> None:
@@ -77,33 +90,26 @@ class Inputs:
     def __init__(self, scratch: str, files: dict[str, str]):
         self._scratch = scratch
         self._files = dict(files)
-        self._open: list[arrow.Table] = []
+        self._open: list = []
 
     def names(self) -> list[str]:
         """The inputs' names, sorted."""
         return sorted(self._files)
 
     def path(self, name: str) -> str:
-        """The Arrow file of input ``name``; a :class:`ComputeError` naming the inputs there are when it has none."""
+        """The table file of input ``name``; a :class:`ComputeError` naming the inputs there are when it has none."""
         if name not in self._files:
             raise ComputeError(f"the request has no input '{name}' (inputs: {', '.join(self.names()) or 'none'})")
         return os.path.join(self._scratch, self._files[name])
 
-    def table(self, name: str) -> arrow.Table:
-        """The input as the SDK's own table (no third-party package needed): numbers are zero-copy memoryviews."""
-        t = arrow.read(self.path(name))
+    def table(self, name: str) -> "frames.pa.Table":
+        """The input as a ``pyarrow.Table``, memory-mapped: the numbers are not copied."""
+        t = frames.read(self.path(name))
         self._open.append(t)
         return t
 
-    def arrow(self, name: str) -> Any:
-        """The input as a ``pyarrow.Table``, memory-mapped (the environment must have pyarrow)."""
-        import pyarrow as pa  # noqa: WPS433 (optional dependency)
-        return pa.ipc.open_stream(pa.memory_map(self.path(name))).read_all()
-
     def close(self) -> None:
-        """Releases the tables :meth:`table` opened (the worker calls it after the request)."""
-        for t in self._open:
-            t.close()
+        """Forgets the tables :meth:`table` opened (the worker calls it after the request); their mapping goes with the last reference."""
         self._open.clear()
 
 
@@ -124,8 +130,8 @@ class Progress:
 
 @dataclass
 class Result:
-    """What the engine returns: small ``rows`` (JSON values) and named ``tables`` (SDK tables or pyarrow tables, written as Arrow
-    files and validated by the host), plus ``meta`` (the engine's version, counts) and ``files``: names of files the engine wrote
+    """What the engine returns: small ``rows`` (JSON values) and named ``tables`` (pyarrow tables, written as table files under ``out/``
+    and validated by the host), plus ``meta`` (the engine's version, counts) and ``files``: names of files the engine wrote
     itself under ``out/`` in the scratch folder (a Parquet result), handed to the host as they are."""
 
     rows: list = field(default_factory=list)
