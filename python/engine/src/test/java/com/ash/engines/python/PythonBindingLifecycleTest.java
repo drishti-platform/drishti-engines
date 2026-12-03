@@ -28,12 +28,12 @@ class PythonBindingLifecycleTest {
 
     @Test
     void theKitEngineIsOnTheBase() {
-        assertThat(new PythonKitEngine()).isInstanceOf(EngineBase.class);
+        assertThat(new PythonEngine()).isInstanceOf(EngineBase.class);
     }
 
     @Test
     void aCallOutOfOrderIsEng5020AndChangesNothing() {
-        PythonKitEngine e = new PythonKitEngine();
+        PythonEngine e = new PythonEngine();
         assertThatThrownBy(e::suspend).isInstanceOfSatisfying(EngineException.class, x -> assertThat(x.code()).isEqualTo("ENG-5020"));
         assertThatThrownBy(e::resume).isInstanceOfSatisfying(EngineException.class, x -> assertThat(x.code()).isEqualTo("ENG-5020"));
         assertThat(e.health().state()).isEqualTo(Health.State.DOWN);

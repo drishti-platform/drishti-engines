@@ -33,20 +33,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.arrow.memory.BufferAllocator;
-import org.apache.arrow.memory.RootAllocator;
-import org.apache.arrow.vector.BigIntVector;
-import org.apache.arrow.vector.BitVector;
-import org.apache.arrow.vector.FieldVector;
-import org.apache.arrow.vector.Float8Vector;
-import org.apache.arrow.vector.VarCharVector;
-import org.apache.arrow.vector.VectorSchemaRoot;
-import org.apache.arrow.vector.ipc.ArrowStreamWriter;
-import org.apache.arrow.vector.types.FloatingPointPrecision;
-import org.apache.arrow.vector.types.pojo.ArrowType;
-import org.apache.arrow.vector.types.pojo.Field;
-import org.apache.arrow.vector.types.pojo.FieldType;
-import org.apache.arrow.vector.types.pojo.Schema;
 
 /**
  * The column hand-over (EN-48): an input table's batches become one Arrow IPC stream file in the request's scratch folder, which the
@@ -85,41 +71,36 @@ final class FrameFiles {
         if (table.rows() > maxRows) {
             throw tooMany(table.name(), table.rows(), maxRows);
         }
-        List<Field> fields = new ArrayList<>();
+        List<ArrowIpc.Field> fields = new ArrayList<>();
         for (Col c : columns) {
-            fields.add(new Field(c.name(), FieldType.nullable(arrowType(c)), null));
+            fields.add(new ArrowIpc.Field(c.name(), kind(c)));
         }
         long[] rows = {0};
-        long limit = allocatorLimit(columns.size());
-        try (MemoryBudget.Reservation hold = memory.reserve(limit, "frame " + table.name());
-                BufferAllocator alloc = new RootAllocator(limit);
-                VectorSchemaRoot root = VectorSchemaRoot.create(new Schema(fields), alloc);
-                OutputStream out = Files.newOutputStream(file);
-                ArrowStreamWriter w = new ArrowStreamWriter(root, null, Channels.newChannel(out))) {
-            w.start();
+        try (MemoryBudget.Reservation hold = memory.reserve(allocatorLimit(columns.size()), "frame " + table.name());
+                OutputStream out = new java.io.BufferedOutputStream(Files.newOutputStream(file), 1 << 16)) {
+            ArrowIpc.schema(out, fields);
             table.scan(new Scan(columns.stream().map(Col::name).toList(), Filter.ALL, BATCH_ROWS), batch -> {
                 control.check();
                 rows[0] += batch.rows();
                 if (rows[0] > maxRows) {
                     throw tooMany(table.name(), rows[0], maxRows);
                 }
-                root.allocateNew();
-                for (int c = 0; c < columns.size(); c++) {
-                    fill(root.getVector(c), columns.get(c), batch);
+                List<ArrowIpc.Values> values = new ArrayList<>();
+                for (Col c : columns) {
+                    values.add(values(c, batch));
                 }
-                root.setRowCount(batch.rows());
                 try {
-                    w.writeBatch();
+                    ArrowIpc.batch(out, fields, values, batch.rows());
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
             });
-            w.end();
+            ArrowIpc.end(out);
         } catch (UncheckedIOException e) {
             throw new EngineException("ENG-9000", Kind.FAILED, "a frame could not be written for the worker: " + e.getCause().getMessage());
         } catch (IOException e) {
             throw new EngineException("ENG-9000", Kind.FAILED, "a frame could not be written for the worker: " + e.getMessage());
-        } catch (OutOfMemoryError | org.apache.arrow.memory.OutOfMemoryException e) {
+        } catch (OutOfMemoryError e) {
             throw new EngineException(Codes.FRAME_LIMIT, Kind.LIMIT, "the frame " + table.name() + " does not fit in the memory the hand-over may use");
         }
         try {
@@ -139,65 +120,28 @@ final class FrameFiles {
                 + " (option max-input-rows): group or filter it first");
     }
 
-    private static ArrowType arrowType(Col c) {
+    private static ArrowIpc.Kind kind(Col c) {
         return switch (ColumnSchema.Carrier.of(c.type())) {
-            case TEXT -> ArrowType.Utf8.INSTANCE;
-            case INTEGER -> new ArrowType.Int(64, true);
-            case NUMBER -> new ArrowType.FloatingPoint(FloatingPointPrecision.DOUBLE);
-            case FLAG -> ArrowType.Bool.INSTANCE;
+            case TEXT -> ArrowIpc.Kind.UTF8;
+            case INTEGER -> ArrowIpc.Kind.INT64;
+            case NUMBER -> ArrowIpc.Kind.FLOAT64;
+            case FLAG -> ArrowIpc.Kind.BOOL;
             case LIST -> throw new IllegalArgumentException("the column " + c.name() + " is a list: list columns are not handed to Python code");
         };
     }
 
-    private static void fill(FieldVector v, Col c, Batch b) {
+    private static ArrowIpc.Values values(Col c, Batch b) {
         int n = b.rows();
-        switch (ColumnSchema.Carrier.of(c.type())) {
-            case TEXT -> {
-                String[] a = b.texts(c.name());
-                VarCharVector x = (VarCharVector) v;
-                for (int i = 0; i < n; i++) {
-                    if (a[i] == null || b.isNull(c.name(), i)) {
-                        x.setNull(i);
-                    } else {
-                        x.setSafe(i, a[i].getBytes(StandardCharsets.UTF_8));
-                    }
-                }
-            }
-            case INTEGER -> {
-                long[] a = b.integers(c.name());
-                BigIntVector x = (BigIntVector) v;
-                for (int i = 0; i < n; i++) {
-                    if (b.isNull(c.name(), i)) {
-                        x.setNull(i);
-                    } else {
-                        x.setSafe(i, a[i]);
-                    }
-                }
-            }
-            case NUMBER -> {
-                double[] a = b.numbers(c.name());
-                Float8Vector x = (Float8Vector) v;
-                for (int i = 0; i < n; i++) {
-                    if (b.isNull(c.name(), i)) {
-                        x.setNull(i);
-                    } else {
-                        x.setSafe(i, a[i]);
-                    }
-                }
-            }
-            case FLAG -> {
-                boolean[] a = b.flags(c.name());
-                BitVector x = (BitVector) v;
-                for (int i = 0; i < n; i++) {
-                    if (b.isNull(c.name(), i)) {
-                        x.setNull(i);
-                    } else {
-                        x.setSafe(i, a[i] ? 1 : 0);
-                    }
-                }
-            }
-            case LIST -> throw new IllegalArgumentException("list columns are not handed to Python code");
+        boolean[] nulls = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            nulls[i] = b.isNull(c.name(), i);
         }
-        v.setValueCount(n);
+        return switch (ColumnSchema.Carrier.of(c.type())) {
+            case TEXT -> new ArrowIpc.Values(null, null, null, b.texts(c.name()), nulls);
+            case INTEGER -> new ArrowIpc.Values(b.integers(c.name()), null, null, null, nulls);
+            case NUMBER -> new ArrowIpc.Values(null, b.numbers(c.name()), null, null, nulls);
+            case FLAG -> new ArrowIpc.Values(null, null, b.flags(c.name()), null, nulls);
+            case LIST -> throw new IllegalArgumentException("list columns are not handed to Python code");
+        };
     }
 }

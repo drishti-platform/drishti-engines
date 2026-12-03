@@ -3,7 +3,7 @@
 name: python
 summary: The platform python engine (EN-54): one engine on one process pool for every approved Python (measures, columns, transforms, visuals, notebook cells, custom aggregates); replaces Drishti's python, pivot-fn and reactive pools.
 status: 0.1.0-SNAPSHOT, built in the Java reactor; passes its kit and the repository guards
-modules: [engine (descriptor + worker package, no Java class), pool (host-side pool manager and binding), worker (Python package engine_python, tests)]
+modules: [engine (ONE JAR: descriptor, worker package, pool and binding, registered PythonEngine), worker (Python package engine_python, tests)]
 lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume() cheap, shutdown() idempotent, no process left
 ---
 
@@ -28,4 +28,4 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
   The worker's tests find them in `DRISHTI_WORKER_LIB` (a folder) or `DRISHTI_ENGINE_HOST_JAR` (the engine-host JAR), else a drishti-engine checkout beside this one.
 * Hand-over: Arrow IPC files in a per-request private scratch folder (worker has its own pure-Python codec).
 * Kit cases recorded from Drishti's tests: `engine/tck/cases/python/items.yaml`; worker tests in `worker/tests`.
-* Because a JAR's kit scan forbids starting processes, the pool lives in `pool/`, not in the engine JAR.
+* One JAR, no third-party code inside it (the kit's scan reads every class): the pool starts no process (the host's worker seam does) and the Arrow hand-over is written by `ArrowIpc`. The kit runs on the packaged JAR; `DRISHTI_PYTHON` names the interpreter the kit's host uses.

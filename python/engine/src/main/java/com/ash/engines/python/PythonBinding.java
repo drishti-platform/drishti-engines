@@ -38,9 +38,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The host's process binding of the {@code python} engine (specification 14.1): the descriptor names a worker, not a Java class, and a
- * host that runs it creates one of these. It is not inside the engine JAR (a JAR's scan forbids starting a process); it is host-side
- * code, in the pool's own JAR, and it starts no process itself: it asks the host's worker seam ({@code EngineContext.workers()}) for one
+ * The process binding of the {@code python} engine (specification 14.1): the engine's Java class ({@link PythonEngine} registers it in the
+ * JAR). It starts no process itself (a JAR's scan forbids it): it asks the host's worker seam ({@code EngineContext.workers()}) for one
  * supervised set of worker processes a pool (the unnamed {@code default} pool from the engine's options, and each named pool of the
  * {@code pools} document). The binding owns its pools and its sessions.
  *
@@ -85,9 +84,6 @@ public class PythonBinding extends EngineBase {
     @Override
     protected void onInit(EngineContext ctx) throws EngineException {
         Descriptor descriptor = descriptor();
-        if (descriptor.worker() == null || !descriptor.worker().startsWith("python:")) {
-            throw new EngineException(Codes.REQUEST, Kind.REFUSED, "the descriptor of " + descriptor.id() + " names no python worker");
-        }
         Workers w = ctx.workers();
         if (w.offers().isEmpty()) {
             throw new EngineException("ENG-7005", Kind.UNAVAILABLE, "this host starts no worker processes: the python engine cannot run here, "
@@ -120,7 +116,7 @@ public class PythonBinding extends EngineBase {
         }
         Map<String, PythonPool> made = new LinkedHashMap<>();
         for (Map.Entry<String, PoolSettings> e : settings.entrySet()) {
-            made.put(e.getKey(), PythonPool.open(e.getKey(), e.getValue(), workers, work.resolve("scratch"), List.of(codePath)));
+            made.put(e.getKey(), PythonPool.open(ctx.clock(), e.getKey(), e.getValue(), workers, work.resolve("scratch"), List.of(codePath)));
         }
         this.scratch = work.resolve("scratch");
         this.codePath = List.of(codePath);
@@ -188,7 +184,7 @@ public class PythonBinding extends EngineBase {
         }
         PoolSettings base = settings.get(DEFAULT);
         PoolSettings strict = PoolSettings.strictCopy(base);
-        p = PythonPool.open(PEOPLE, strict, workers, scratch, codePath);
+        p = PythonPool.open(context().clock(), PEOPLE, strict, workers, scratch, codePath);
         Map<String, PythonPool> next = new LinkedHashMap<>(made);
         next.put(PEOPLE, p);
         pools = Map.copyOf(next);

@@ -23,13 +23,15 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
-/** The kit on the python engine, its cases recorded from Drishti's tests, over a real worker on the Python the operator provides. */
+/** The kit on the packaged python JAR, as a host (or the engine-tck CLI) meets it: its cases recorded from Drishti's tests, over a real worker on the Python the operator provides. */
 class PythonKitIT {
 
     @Test
     void theEnginePassesTheKit() throws Exception {
-        KitRun.Report report = KitRun.type(PythonKitEngine.class,
+        java.util.List<KitRun.Report> reports = KitRun.jar(Path.of(System.getProperty("engine.jar")),
                 new KitRun.Settings(Path.of(System.getProperty("engine.cases")), Path.of(System.getProperty("engine.kit.out")), null, null));
+        assertThat(reports).extracting(KitRun.Report::engine).containsExactly("python");
+        KitRun.Report report = reports.get(0);
         // drishti-engine v0.1.2.1's Observability law still boots its instance on the opened engine's own context (Lifecycle uses siblingContext()):
         // the supervisor rightly refuses a second worker set of one name (ENG-5020). That one check is set aside, named, until the kit uses a sibling there.
         var shared = report.failures().stream().filter(r -> "observability".equals(r.group()) && String.valueOf(r.words()).contains("running already")).toList();

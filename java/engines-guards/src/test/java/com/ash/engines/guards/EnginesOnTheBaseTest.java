@@ -41,8 +41,8 @@ class EnginesOnTheBaseTest {
         out.add(Repo.JAVA.resolve("engine-genomics-workbench/src/main/java/com/ash/engines/genomics/GenomicsEngine.java"));
         out.add(Repo.JAVA.resolve("engine-indicators/src/main/java/com/ash/engines/indicators/IndicatorsEngine.java"));
         out.add(Repo.JAVA.resolve("engine-query/src/main/java/com/ash/engines/query/QueryEngine.java"));
-        out.add(Repo.ROOT.resolve("python/pool/src/main/java/com/ash/engines/python/PythonBinding.java"));
-        out.add(Repo.ROOT.resolve("python/pool/src/test/java/com/ash/engines/python/PythonKitEngine.java"));
+        out.add(Repo.ROOT.resolve("python/engine/src/main/java/com/ash/engines/python/PythonBinding.java"));
+        out.add(Repo.ROOT.resolve("python/engine/src/main/java/com/ash/engines/python/PythonEngine.java"));
         return out;
     }
 

@@ -60,13 +60,13 @@ class NamesNoHostTest {
     void thePythonPoolNamesNoHostAndStartsNoProcess() {
         Pattern forbidden = Pattern.compile("com[./]ash[./]engine[./]host|ProcessBuilder|Runtime\\.getRuntime|\\bThread\\b|Executors|System\\.getProperty|System\\.getenv");
         List<String> out = new ArrayList<>();
-        for (Path p : Repo.files(Repo.ROOT.resolve("python/pool/src/main"), ".java")) {
+        for (Path p : Repo.files(Repo.ROOT.resolve("python/engine/src/main"), ".java")) {
             if (forbidden.matcher(Repo.read(p)).find()) {
                 out.add(Repo.rel(p));
             }
         }
         assertEquals(List.of(), out, "python pool sources that name a host type or start a process or thread");
-        String pom = Repo.read(Repo.ROOT.resolve("python/pool/pom.xml"));
+        String pom = Repo.read(Repo.ROOT.resolve("python/engine/pom.xml"));
         assertEquals(1, Pattern.compile("<artifactId>engine-host</artifactId>").matcher(pom).results().count(), "the engine-host is named once");
         assertEquals(true, pom.matches("(?s).*<artifactId>engine-host</artifactId><scope>test</scope>.*"), "the engine-host is a test dependency only");
     }

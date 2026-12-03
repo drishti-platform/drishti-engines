@@ -7,7 +7,7 @@ summary: >-
   and python (approved Python on one process pool). Each is a function from contract tables to tables with its descriptor (and the product
   id a licence grants) and its kit cases, and each rides on the engine API's `EngineBase`.
 status: 0.1.0-SNAPSHOT on engine-api 0.1.2 (host and kit 0.1.2.1); all five engines are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); python is in the Java reactor under the guards
-coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-python-pool]}
+coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-python]}
 java: 21
 modules: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, python (engine, pool), engines-guards]
 depends-on: [engine-api 0.1.2 (provided: drishti-engine v0.1.2.1), tools-xlsx 1.1.0 (provided: the workbook writer), engine-tck and engine-cli (test: the kit)]
@@ -28,7 +28,7 @@ each JAR from its lib folder, checks the versions it was built against and the l
 | `capacity` | `engine-capacity` | `drishti-platform` | none (a calculator over parameters) | `figures`, `lines`, `catalogue` | the planner's three evaluators of one file (browser, `tools/sizing_planner.py`, the workbook template): one evaluator of `capacity/planner.yaml`, the explanation and the workbook generated from its steps (EN-55) |
 | `genomics-workbench` | `engine-genomics-workbench` | `drishti-genomics` | nine contracts of the genomics and protein packs | `summary`, `matrix-genes`, `matrix-cells`, `rounds`, `leaderboard` | `GenomicsBoard` and `ProteinBench` figures (summary, cohort matrix, activity by round, leaderboard) |
 | `indicators` | `engine-indicators` | `drishti-economy` | `economy/observation@1` (a flat observation kind) | `series`, `ranks` | nothing: the economy module computes no derived series today, so this is born as an engine |
-| `python` | `python/pool` (host side) and `python/engine` (descriptor and worker package) | `drishti-platform` | approved code (`code`, `platform/code-item@1`) and open frames | `measure`, `column`, `transform`, `visual`, `cell`, `function`, `check` | Drishti's python, pivot-function and reactive pools: named pools of workers on the host's worker seam (the supervisor starts them), strict sandbox for the code people write. The pool is host-side code (a JAR's kit scan forbids starting a process); see [python/README.md](python/README.md) |
+| `python` | `python/engine` (one JAR: descriptor, worker package, pool and binding) | `drishti-platform` | approved code (`code`, `platform/code-item@1`) and open frames | `measure`, `column`, `transform`, `visual`, `cell`, `function`, `check` | Drishti's python, pivot-function and reactive pools: named pools of workers on the host's worker seam (the supervisor starts them), strict sandbox for the code people write. The pool is host-side code (a JAR's kit scan forbids starting a process); see [python/README.md](python/README.md) |
 | `query` | `engine-query` | `drishti-platform` | one open input, `tables`: any table the request's document names, read as the caller | `cells`, `members`, `changes` | Drishti's two query stacks, the pivot core and the BI query engine (each with its own DuckDB), and derived kinds: one planner, one executor path through the host's grouped scan (EN-51). Design and E0 open points: [docs/QUERY_ENGINE.md](docs/QUERY_ENGINE.md) |
 
 ## Parity data
@@ -78,6 +78,6 @@ Every engine here extends `com.ash.engine.EngineBase`, which writes once what an
 An engine writes only its own work: the hooks `onInit`, `onStart`, `onSuspend`, `onResume`, `onShutdown`, and its sessions. `health()` and
 `stats()` are cheap, never block and never do I/O. The kit's lifecycle and observability laws prove them; an engine that fails them is not
 released. The python binding takes its descriptor from the host (one class serves every engine written in Python), so it holds a base by
-composition; the kit's `PythonKitEngine` extends the base directly. The same holds for every engine in drishti-risk.
+composition; the registered `PythonEngine` extends it through the binding. The same holds for every engine in drishti-risk.
 
 Author: Ashutosh Sinha. Proprietary. All rights reserved (see [LICENSE](LICENSE)).

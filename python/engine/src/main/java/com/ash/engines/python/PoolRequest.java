@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  * @param seed the request's seed: random numbers only from it
  * @param scratch the folder holding the inputs as Arrow files in {@code in/}
  * @param inputs name to the Arrow file, relative to the scratch folder
- * @param deadline the request's own deadline (the pool's budget for its class also applies; the earlier wins), or null
+ * @param deadline the request's own deadline (it stands in place of the pool's budget for its class, which applies when there is none), or null
  * @param cancelled polled while the request waits and runs
  * @param progress receives the engine's partial results
  * @param cpuSeconds CPU seconds of this request, at most the pool's (0: the pool's)

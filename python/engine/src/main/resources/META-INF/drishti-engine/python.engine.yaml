@@ -23,7 +23,6 @@ publisher: { id: com.ash.engines, name: Drishti Engines }
 product: drishti-engines
 api: "0.1.2"
 platform: { tools: "1.1" }
-worker: python:engine_python.engine:PythonEngine
 codes: PYT
 snapshot:
   dimensions: [ { name: date, type: date, label: Business date } ]

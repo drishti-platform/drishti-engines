@@ -18,13 +18,13 @@ package com.ash.engines.python;
 import com.ash.engine.Descriptors;
 
 /**
- * The python engine as the kit meets it: the descriptor read from the engine JAR's resource, the binding that owns its own pool. A host
- * does this itself (it reads the descriptor, finds the {@code worker:} line and makes a binding); the kit needs a class with no arguments.
- * The binding is an engine on {@code EngineBase}; this class only names the descriptor and the pool it owns.
+ * The python engine as a host loads it from its JAR: registered in {@code META-INF/services/com.ash.engine.Engine} like every other
+ * engine, with no arguments. It reads its descriptor from this JAR and its worker package from this JAR's loader; the processes are the
+ * host's (its worker seam), never this class's.
  */
-public final class PythonKitEngine extends PythonBinding {
+public final class PythonEngine extends PythonBinding {
 
-    public PythonKitEngine() {
-        super(Descriptors.of(PythonKitEngine.class, "python"), "kit", PythonKitEngine.class.getClassLoader());
+    public PythonEngine() {
+        super(Descriptors.of(PythonEngine.class, "python"), "host", PythonEngine.class.getClassLoader());
     }
 }

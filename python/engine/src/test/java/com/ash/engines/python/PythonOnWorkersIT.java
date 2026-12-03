@@ -91,7 +91,7 @@ class PythonOnWorkersIT {
         Path sdk = Sdk.install(work.resolve("sdk"), PythonPool.class.getClassLoader());
         Path extra = Files.createDirectories(work.resolve("extra"));
         Files.writeString(extra.resolve("slow_engine.py"), SLOW_PY);
-        pool = PythonPool.open("default", settings(2, 4), seam(supervisor), work.resolve("scratch"),
+        pool = PythonPool.open(java.time.Clock.systemUTC(), "default", settings(2, 4), seam(supervisor), work.resolve("scratch"),
                 List.of(work.relativize(sdk).toString(), "extra"));
     }
 
@@ -202,7 +202,7 @@ class PythonOnWorkersIT {
     void onePersonsCapWaitsToTheDeadlineThenEng5001WhileAnotherPersonRunsOn() throws Exception {
         Instant since = Instant.now().minusSeconds(1);
         pool.close();
-        pool = PythonPool.open("capped", settings(2, 1), seam(supervisor), work.resolve("scratch"),
+        pool = PythonPool.open(java.time.Clock.systemUTC(), "capped", settings(2, 1), seam(supervisor), work.resolve("scratch"),
                 List.of(work.relativize(work.resolve("sdk")).toString() + "/" + sdkHash(), "extra"));
         CompletableFuture<PoolResult> first = CompletableFuture.supplyAsync(() -> {
             try {
@@ -233,8 +233,8 @@ class PythonOnWorkersIT {
         try (Supervisor mac = new Supervisor(dir.resolve("mac-engines"), Supervisor.Os.MAC, python())) {
             Workers w = mac.workersFor("python-mac", work);
             PoolSettings strict = PoolSettings.pools(Map.of("python", Map.of("isolation", "strict")), settings(1, 1)).get("python");
-            PythonPool people = PythonPool.open("python", strict, w, work.resolve("scratch"), List.of("sdk"));
-            PythonPool first = PythonPool.open("default", settings(1, 1), w, work.resolve("scratch"),
+            PythonPool people = PythonPool.open(java.time.Clock.systemUTC(), "python", strict, w, work.resolve("scratch"), List.of("sdk"));
+            PythonPool first = PythonPool.open(java.time.Clock.systemUTC(), "default", settings(1, 1), w, work.resolve("scratch"),
                     List.of(work.relativize(work.resolve("sdk")).toString() + "/" + sdkHash(), "extra"));
             try {
                 assertThat(people.status().state()).isEqualTo("off");
@@ -252,7 +252,7 @@ class PythonOnWorkersIT {
 
     @Test
     void aSecondSetOfTheSameNameFailsLoudly() throws Exception {
-        assertThatThrownBy(() -> PythonPool.open("default", settings(1, 1), seam(supervisor), work.resolve("scratch"), List.of("sdk")))
+        assertThatThrownBy(() -> PythonPool.open(java.time.Clock.systemUTC(), "default", settings(1, 1), seam(supervisor), work.resolve("scratch"), List.of("sdk")))
                 .isInstanceOfSatisfying(EngineException.class, e -> assertThat(e.getMessage()).contains("running already"));
     }
 }

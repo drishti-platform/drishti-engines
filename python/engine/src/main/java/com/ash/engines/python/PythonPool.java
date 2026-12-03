@@ -24,6 +24,7 @@ import com.ash.engines.python.PoolException.Code;
 import com.ash.engine.text.Canonical;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -58,6 +59,7 @@ public final class PythonPool implements AutoCloseable {
     private final PoolSettings settings;
     private final Worker worker;
     private final String off;
+    private final Clock clock;
     private final Path scratchRoot;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition freed = lock.newCondition();
@@ -65,7 +67,8 @@ public final class PythonPool implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean suspended;
 
-    private PythonPool(String name, PoolSettings settings, Worker worker, String off, Path scratchRoot) {
+    private PythonPool(Clock clock, String name, PoolSettings settings, Worker worker, String off, Path scratchRoot) {
+        this.clock = clock;
         this.name = name;
         this.settings = settings;
         this.worker = worker;
@@ -78,30 +81,31 @@ public final class PythonPool implements AutoCloseable {
      * processes; nothing runs until its first call unless {@code workers-min} says). A pool the host cannot offer, or whose worker the seam
      * refuses, is returned off, with the sentence. A second set of the same name ({@code ENG-5020}) is thrown.
      *
+     * @param clock the engine context's clock: the one clock the pool's deadlines read
      * @param scratchRoot where the requests' scratch folders are made (under the engine's work folder)
      * @param codePath the worker package (and any folder of worker engines), relative to the engine's work folder
      */
-    public static PythonPool open(String name, PoolSettings settings, Workers workers, Path scratchRoot, List<String> codePath)
+    public static PythonPool open(Clock clock, String name, PoolSettings settings, Workers workers, Path scratchRoot, List<String> codePath)
             throws EngineException {
         PoolSettings.Plan plan = settings.resolve(name, workers.offers());
         if (plan.isOff()) {
-            return new PythonPool(name, settings, null, plan.off(), scratchRoot);
+            return new PythonPool(clock, name, settings, null, plan.off(), scratchRoot);
         }
         try {
-            return new PythonPool(name, settings, workers.start(settings.spec(name, plan, codePath)), null, scratchRoot);
+            return new PythonPool(clock, name, settings, workers.start(settings.spec(name, plan, codePath)), null, scratchRoot);
         } catch (EngineException e) {
             if ("ENG-5020".equals(e.code())) {
                 throw e;                                                  // a second set of the same name: loud, never an off pool
             }
-            return new PythonPool(name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);
+            return new PythonPool(clock, name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);
         } catch (IllegalArgumentException e) {
-            return new PythonPool(name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);
+            return new PythonPool(clock, name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);
         }
     }
 
     /** A pool that is off, for the sentence (the host could not offer it). */
     public static PythonPool off(String name, PoolSettings settings, String words, Path scratchRoot) {
-        return new PythonPool(name, settings, null, words, scratchRoot);
+        return new PythonPool(null, name, settings, null, words, scratchRoot);
     }
 
     public String name() {
@@ -144,11 +148,11 @@ public final class PythonPool implements AutoCloseable {
             throw new PoolException(Code.REFUSED, "this pool has no engine " + r.engine() + " (engines: " + settings.engines() + ")").forRequest(r.id()).toEngine();
         }
         Duration budget = settings.budget(r.cls() == RequestClass.BATCH);
-        Instant deadline = Instant.now().plus(budget);
-        if (r.deadline() != null && r.deadline().isBefore(deadline)) {
-            deadline = r.deadline();
-        }
-        RequestControl control = new RequestControl(deadline, r);
+        // The host's request deadline is a point on the host's own clock and is the one the supervisor holds the call to; the pool's budget is
+        // counted on the engine context's clock, so it applies when the request names no deadline (a context clock that is not the host's
+        // wall clock, as the kit's fixed one, would put a budget-made deadline in the past).
+        Instant deadline = r.deadline() != null ? r.deadline() : clock.instant().plus(budget);
+        RequestControl control = new RequestControl(clock, deadline, r);
         admit(r, control);
         try {
             byte[] answer = worker.call(r.id(), r.kind(), Canonical.json(message(r)).getBytes(StandardCharsets.UTF_8), r.cls(), control);
@@ -170,7 +174,7 @@ public final class PythonPool implements AutoCloseable {
                 if (control.cancelled()) {
                     throw new PoolException(Code.CANCELLED, "the request was cancelled before it ran", r.id(), null).toEngine();
                 }
-                if (Instant.now().isAfter(control.deadline())) {
+                if (clock.instant().isAfter(control.deadline())) {
                     throw new PoolException(Code.BUSY, "the python pool " + name + " is running as many of this person's requests as it allows ("
                             + settings.maxInflightPerUser() + "); ask again shortly", r.id(), null).toEngine();
                 }
@@ -273,10 +277,12 @@ public final class PythonPool implements AutoCloseable {
 
     /** The control a call to the worker is made with: the request's own cancel, and the earlier of its deadline and the pool's budget. */
     private static final class RequestControl implements Control {
+        private final Clock clock;
         private final Instant deadline;
         private final PoolRequest request;
 
-        RequestControl(Instant deadline, PoolRequest request) {
+        RequestControl(Clock clock, Instant deadline, PoolRequest request) {
+            this.clock = clock;
             this.deadline = deadline;
             this.request = request;
         }
@@ -291,7 +297,7 @@ public final class PythonPool implements AutoCloseable {
             if (cancelled()) {
                 throw new EngineException("ENG-5010", EngineException.Kind.CANCELLED, "the request was cancelled");
             }
-            if (Instant.now().isAfter(deadline)) {
+            if (clock.instant().isAfter(deadline)) {
                 throw new EngineException("ENG-5011", EngineException.Kind.TIMED_OUT, "the request passed its time budget");
             }
         }
