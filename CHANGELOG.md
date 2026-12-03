@@ -23,8 +23,7 @@
   installs an audit hook that cannot be taken off. The code `PYT-3001` is retired (an unusable Python or sandbox is the supervisor's
   `ENG-7001` and `ENG-7004`); the pool that is off answers `ENG-7004` in its sentence. A second worker set of one name fails loudly (`ENG-5020`). The code people write never runs weaker than strict by default: the
   `python` pool is strict unless its entry names another isolation, and without one an implicit strict pool is made on first use with the
-  unnamed pool's sizes. `PythonKitIT` sets aside the 3 lifecycle/observability checks that hit `ENG-5020` through the kit's shared engine id,
-  until the engine library gives each kit instance its own id.
+  unnamed pool's sizes. The kit (drishti-engine v0.1.2.1) gives each booted instance its own id, so `PythonKitIT` passes except its Observability check, which the v0.1.2.1 kit still boots on the opened engine's own id (`ENG-5020`): set aside by name, 1 check.
 * Frame hand-over to a worker asks the context's memory budget for the allocator's ceiling and never goes past it (it was unbounded).
 
 * Workbooks name their row by key (engine kit 0.1.1, laws K1): every engine's book defines `KEY_<OUTPUT>_<KEYCOLUMN>` beside the
