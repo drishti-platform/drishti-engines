@@ -122,4 +122,16 @@ class PoolDefaultsTest {
         PoolSettings other = PoolSettings.pools(Map.of("pivot-fn", Map.of("engines", List.of("engine_python.pivot_fn:Functions"))), s).get("pivot-fn");
         assertThat(other.spec("pivot-fn", other.resolve("pivot-fn", WINDOWS), List.of("sdk/abc")).recycleAfter()).isEqualTo(50);
     }
+
+    @Test
+    void aConfiguredPythonPoolIsStrictUnlessItSaysOtherwiseExplicitly() {
+        PoolSettings base = PoolSettings.defaults();
+        assertThat(PoolSettings.pools(List.of(Map.of("name", "python")), base).get("python").isolation()).isEqualTo("strict");
+        assertThat(PoolSettings.pools(Map.of("python", Map.of("workers", Map.of("max", 2))), base).get("python").isolation()).isEqualTo("strict");
+        assertThat(PoolSettings.pools(List.of(Map.of("name", "python", "isolation", "standard")), base).get("python").isolation()).isEqualTo("standard");
+        assertThat(PoolSettings.pools(List.of(Map.of("name", "other")), base).get("other").isolation()).isEqualTo("standard");
+        PoolSettings implicit = PoolSettings.strictCopy(base);
+        assertThat(implicit.isolation()).isEqualTo("strict");
+        assertThat(implicit.workersMax()).isEqualTo(base.workersMax());
+    }
 }

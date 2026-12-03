@@ -231,8 +231,8 @@ cases:
             - [ t-measure-vec, '["A"]', 3, "5551e870d3c4d53fa6da8485e2e128b7c282d71a37c95e5faae37f7f0095071b161d238607610481499ea32aa5ada286" ]
             - [ t-measure-vec, '["B"]', 5, "5551e870d3c4d53fa6da8485e2e128b7c282d71a37c95e5faae37f7f0095071b161d238607610481499ea32aa5ada286" ]
   - id: a-measure-under-mode-warm-isolation-standard
-    source: "pool rules: the answer is the same in every mode and isolation (mode warm, standard sandbox)"
-    given: { options: { mode: warm, isolation: standard } }
+    source: "pool rules: the answer is the same in every mode and isolation (the python pool configured weaker on purpose: warm, standard sandbox)"
+    given: { options: { mode: warm, isolation: standard, pools: [ { name: python, mode: warm, isolation: standard } ] } }
     request: { outputs: [ measure ], params: { item: t-measure-vec, tables: [ { name: trades, columns: [ "desk:string", "pnl1d:number" ] } ], frame: trades, inputs: [ pnl1d ], group-by: [ desk ] }, visibility: all, seed: 0 }
     expect:
       status: complete

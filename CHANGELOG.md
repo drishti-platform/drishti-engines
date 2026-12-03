@@ -21,8 +21,10 @@
   request running to answer no one); a cancel kills only that child. A warm worker that serves the python engine is replaced after every
   call (`recycle-after` 1 unless the pool says otherwise): the wire has no way for a worker to retire itself, and the code people write
   installs an audit hook that cannot be taken off. The code `PYT-3001` is retired (an unusable Python or sandbox is the supervisor's
-  `ENG-7001` and `ENG-7004`); the pool that is off answers `ENG-7004` in its sentence. A second instance of one engine id (the kit's
-  lifecycle law makes it) gets its own set name (`default-2`), the first being taken (`ENG-5020`).
+  `ENG-7001` and `ENG-7004`); the pool that is off answers `ENG-7004` in its sentence. A second worker set of one name fails loudly (`ENG-5020`). The code people write never runs weaker than strict by default: the
+  `python` pool is strict unless its entry names another isolation, and without one an implicit strict pool is made on first use with the
+  unnamed pool's sizes. `PythonKitIT` sets aside the 3 lifecycle/observability checks that hit `ENG-5020` through the kit's shared engine id,
+  until the engine library gives each kit instance its own id.
 * Frame hand-over to a worker asks the context's memory budget for the allocator's ceiling and never goes past it (it was unbounded).
 
 * Workbooks name their row by key (engine kit 0.1.1, laws K1): every engine's book defines `KEY_<OUTPUT>_<KEYCOLUMN>` beside the

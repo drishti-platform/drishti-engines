@@ -76,28 +76,23 @@ public final class PythonPool implements AutoCloseable {
     /**
      * Makes pool {@code name} on the host's seam: resolved against {@code workers.offers()}, then started (a set of 0 to {@code max}
      * processes; nothing runs until its first call unless {@code workers-min} says). A pool the host cannot offer, or whose worker the seam
-     * refuses, is returned off, with the sentence.
+     * refuses, is returned off, with the sentence. A second set of the same name ({@code ENG-5020}) is thrown.
      *
      * @param scratchRoot where the requests' scratch folders are made (under the engine's work folder)
      * @param codePath the worker package (and any folder of worker engines), relative to the engine's work folder
      */
-    public static PythonPool open(String name, PoolSettings settings, Workers workers, Path scratchRoot, List<String> codePath) {
+    public static PythonPool open(String name, PoolSettings settings, Workers workers, Path scratchRoot, List<String> codePath)
+            throws EngineException {
         PoolSettings.Plan plan = settings.resolve(name, workers.offers());
         if (plan.isOff()) {
             return new PythonPool(name, settings, null, plan.off(), scratchRoot);
         }
         try {
-            for (int n = 1; ; n++) {
-                String set = n == 1 ? name : (name.length() > 36 ? name.substring(0, 36) : name) + "-" + n;
-                try {
-                    return new PythonPool(name, settings, workers.start(settings.spec(set, plan, codePath)), null, scratchRoot);
-                } catch (EngineException e) {
-                    if (!"ENG-5020".equals(e.code()) || n >= 8) {                  // the set's name is taken (a second instance of the same
-                        throw e;                                                  // engine id, as the kit's lifecycle law makes): the next name
-                    }
-                }
-            }
+            return new PythonPool(name, settings, workers.start(settings.spec(name, plan, codePath)), null, scratchRoot);
         } catch (EngineException e) {
+            if ("ENG-5020".equals(e.code())) {
+                throw e;                                                  // a second set of the same name: loud, never an off pool
+            }
             return new PythonPool(name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);
         } catch (IllegalArgumentException e) {
             return new PythonPool(name, settings, null, "pool " + name + " is off on this node: " + e.getMessage(), scratchRoot);

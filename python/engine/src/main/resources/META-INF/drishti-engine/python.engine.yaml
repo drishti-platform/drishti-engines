@@ -79,8 +79,8 @@ options:
       One supervised set of worker processes a name; each entry changes the engine's own settings above for that pool, and names the settings it changes
       (workers-min, workers-max, memory-mb, cpu-seconds, recycle-after, batch-share, idle-stop-seconds, mode, isolation, timeout-seconds, timeout-batch-seconds,
       start-timeout-seconds, max-inflight-per-user, max-result-mb, max-input-rows, max-rows, max-groups, packages, engines). The pool named python runs the code
-      people write: name it with isolation strict (Linux only; where the host does not offer it, the pool is off in words). Without it, the unnamed pool default (the
-      options above, standard isolation) runs everything. One pool off never turns another off. An unknown key is refused in words.
+      people write and is strict unless its entry says another isolation explicitly (strict is Linux only; where the host does not offer it, the pool is off in
+      words). Without such an entry the code people write runs in an implicit strict pool made on first use with the unnamed pool's sizes, never in the unnamed pool (standard). One pool off never turns another off. An unknown key is refused in words.
     fields:
       name: { type: text, required: true }
       workers-min: { type: int }

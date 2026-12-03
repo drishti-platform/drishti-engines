@@ -249,4 +249,10 @@ class PythonOnWorkersIT {
             }
         }
     }
+
+    @Test
+    void aSecondSetOfTheSameNameFailsLoudly() throws Exception {
+        assertThatThrownBy(() -> PythonPool.open("default", settings(1, 1), seam(supervisor), work.resolve("scratch"), List.of("sdk")))
+                .isInstanceOfSatisfying(EngineException.class, e -> assertThat(e.getMessage()).contains("running already"));
+    }
 }

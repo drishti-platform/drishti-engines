@@ -58,6 +58,8 @@ public class PythonBinding extends EngineBase {
     private final ClassLoader resources;
     private volatile Map<String, PoolSettings> settings = Map.of();
     private volatile Map<String, PythonPool> pools = Map.of();
+    private volatile Path scratch;
+    private volatile List<String> codePath = List.of();
     private volatile Workers workers = Workers.NONE;
 
     /**
@@ -120,6 +122,8 @@ public class PythonBinding extends EngineBase {
         for (Map.Entry<String, PoolSettings> e : settings.entrySet()) {
             made.put(e.getKey(), PythonPool.open(e.getKey(), e.getValue(), workers, work.resolve("scratch"), List.of(codePath)));
         }
+        this.scratch = work.resolve("scratch");
+        this.codePath = List.of(codePath);
         this.pools = made;
     }
 
@@ -158,7 +162,7 @@ public class PythonBinding extends EngineBase {
     @Override
     protected List<String> healthReasons() {
         List<String> why = new ArrayList<>();
-        PythonPool people = peoplePool();
+        PythonPool people = pools.get(PEOPLE);
         for (PythonPool p : pools.values()) {
             Worker.Status s = p.status();
             if (p.offWords() != null) {
@@ -172,11 +176,23 @@ public class PythonBinding extends EngineBase {
         return why;
     }
 
-    /** The pool the code people write runs in: {@code python} when {@code pools} names it, else the unnamed pool; null before start. */
-    PythonPool peoplePool() {
+    /**
+     * The pool the code people write runs in: the configured {@code python} pool (strict unless its configuration says otherwise, explicitly), else
+     * an implicit strict pool made on first use with the unnamed pool's sizes. Never the unnamed (standard) pool. Null before start.
+     */
+    synchronized PythonPool peoplePool() throws EngineException {
         Map<String, PythonPool> made = pools;
         PythonPool p = made.get(PEOPLE);
-        return p != null ? p : made.get(DEFAULT);
+        if (p != null || scratch == null || settings.isEmpty()) {
+            return p;
+        }
+        PoolSettings base = settings.get(DEFAULT);
+        PoolSettings strict = PoolSettings.strictCopy(base);
+        p = PythonPool.open(PEOPLE, strict, workers, scratch, codePath);
+        Map<String, PythonPool> next = new LinkedHashMap<>(made);
+        next.put(PEOPLE, p);
+        pools = Map.copyOf(next);
+        return p;
     }
 
     /** A named pool, or null (for tests and Admin). */
@@ -232,7 +248,7 @@ public class PythonBinding extends EngineBase {
 
     /** The pool's time budget, for a host's own timers. */
     Duration budget() {
-        PythonPool p = peoplePool();
+        PythonPool p = pools.get(PEOPLE);
         return p == null ? Duration.ZERO : p.settings().timeout();
     }
 }

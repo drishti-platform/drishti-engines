@@ -187,7 +187,7 @@ public record PoolSettings(int workersMin, int workersMax, long memoryBytes, int
                     m.containsKey("batch-share") ? number(m.get("batch-share")).doubleValue() : b.batchShare(),
                     m.containsKey("idle-stop-seconds") ? Duration.ofSeconds(number(m.get("idle-stop-seconds")).longValue()) : b.idleStop(),
                     m.containsKey("mode") ? mode(m.get("mode")) : b.mode(),
-                    m.containsKey("isolation") ? String.valueOf(m.get("isolation")) : b.isolation(),
+                    m.containsKey("isolation") ? String.valueOf(m.get("isolation")) : "python".equals(name) ? "strict" : b.isolation(),
                     m.containsKey("timeout-seconds") ? Duration.ofSeconds(number(m.get("timeout-seconds")).longValue()) : b.timeout(),
                     m.containsKey("timeout-batch-seconds") ? Duration.ofSeconds(number(m.get("timeout-batch-seconds")).longValue()) : b.timeoutBatch(),
                     m.containsKey("start-timeout-seconds") ? Duration.ofSeconds(number(m.get("start-timeout-seconds")).longValue()) : b.startTimeout(),
@@ -223,6 +223,13 @@ public record PoolSettings(int workersMin, int workersMax, long memoryBytes, int
             return l.stream().map(String::valueOf).toList();
         }
         throw new IllegalArgumentException("'" + v + "' is not a list");
+    }
+
+    /** The same settings, strict: the implicit pool of the code people write (the unnamed pool's sizes, never its weaker isolation). */
+    static PoolSettings strictCopy(PoolSettings b) {
+        return new PoolSettings(b.workersMin, b.workersMax, b.memoryBytes, b.cpuSeconds, b.recycleAfter, b.batchShare, b.idleStop, b.mode, "strict",
+                b.timeout, b.timeoutBatch, b.startTimeout, b.maxInflightPerUser, b.maxResultBytes, b.maxInputRows, b.maxRows, b.maxGroups, b.packages,
+                b.engines);
     }
 
     /** True when the workers run in the strict sandbox. */
