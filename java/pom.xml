@@ -18,7 +18,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.ash.engines</groupId>
   <artifactId>engines-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>pom</packaging>
   <name>Drishti Engines (reactor)</name>
 
@@ -35,9 +35,9 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
-    <!-- the engine API and its kit: released tags (drishti-engine 0.1.3-SNAPSHOT, lane i9c/engine-013a: api 0.1.3, host and kit 0.1.3) installed in the local repository -->
-    <engine.api.version>0.1.3-SNAPSHOT</engine.api.version>
-    <engine.kit.version>0.1.3-SNAPSHOT</engine.kit.version>
+    <!-- the engine API and its kit: released tags (drishti-engine 0.1.3: api, host and kit) installed in the local repository -->
+    <engine.api.version>0.1.3</engine.api.version>
+    <engine.kit.version>0.1.3</engine.kit.version>
     <engine.api.built>0.1.3</engine.api.built>
     <drishti.tools.version>1.1.0</drishti.tools.version>
     <junit.version>5.12.2</junit.version>

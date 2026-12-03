@@ -5,7 +5,7 @@
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>com.ash.engines</groupId><artifactId>engines-python-parent</artifactId><version>0.1.0-SNAPSHOT</version></parent>
+  <parent><groupId>com.ash.engines</groupId><artifactId>engines-python-parent</artifactId><version>0.1.0</version></parent>
   <artifactId>engines-python</artifactId>
   <name>Drishti Engines: python engine (one self-contained JAR)</name>
   <description>The python engine as a host loads it: ONE JAR with the descriptor, the Python worker package, the process-pool binding (PythonEngine, registered in META-INF/services like every engine), and no Arrow code at all: tables travel as the host's table files (engine API 0.1.3, EngineContext.tableFiles()) and the worker reads and writes them with pyarrow. engine-api and tools-xlsx are provided by the host. The binding starts no process: the host's worker seam does.</description>

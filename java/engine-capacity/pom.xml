@@ -19,7 +19,7 @@
   <parent>
     <groupId>com.ash.engines</groupId>
     <artifactId>engines-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
   <artifactId>engine-capacity</artifactId>
   <name>Drishti Engines: engine-capacity</name>

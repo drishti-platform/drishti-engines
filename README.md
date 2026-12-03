@@ -6,7 +6,7 @@ summary: >-
   genomics-workbench (the genomics showcase's computations), indicators (derived economic figures), query (the pivot and BI query engine)
   and python (approved Python on one process pool). Each is a function from contract tables to tables with its descriptor (and the product
   id a licence grants) and its kit cases, and each rides on the engine API's `EngineBase`.
-status: 0.1.0-SNAPSHOT on engine-api 0.1.3 (host and kit 0.1.3); all five engines are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); python is in the Java reactor under the guards
+status: 0.1.0 on engine-api 0.1.3 (host and kit 0.1.3); all five engines are built and pass their unit tests and the whole kit (laws, recorded cases, explanations, workbooks, gates); python is in the Java reactor under the guards
 coordinates: {groupId: com.ash.engines, artifacts: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, engines-python]}
 java: 21
 modules: [engine-capacity, engine-genomics-workbench, engine-indicators, engine-query, python (engine, pool), engines-guards]
@@ -27,7 +27,7 @@ each JAR from its lib folder, checks the versions it was built against and the l
 |---|---|---|---|---|---|
 | `capacity` | `engine-capacity` | `drishti-platform` | none (a calculator over parameters) | `figures`, `lines`, `catalogue` | the planner's three evaluators of one file (browser, `tools/sizing_planner.py`, the workbook template): one evaluator of `capacity/planner.yaml`, the explanation and the workbook generated from its steps (EN-55) |
 | `genomics-workbench` | `engine-genomics-workbench` | `drishti-genomics` | nine contracts of the genomics and protein packs | `summary`, `matrix-genes`, `matrix-cells`, `rounds`, `leaderboard` | `GenomicsBoard` and `ProteinBench` figures (summary, cohort matrix, activity by round, leaderboard) |
-| `indicators` | `engine-indicators` | `drishti-economy` | `economy/observation@1` (a flat observation kind) | `series`, `ranks` | nothing: the economy module computes no derived series today, so this is born as an engine |
+| `indicators` | `engine-indicators` | `drishti-economy` | rows with `ECONOMY`, `INDICATOR`, `YEAR` (integer), `VALUE`, `UNIT`; Drishti binds the `macro-indicator` kind (`HISTORY` items) | `series`, `ranks` | nothing: the economy module computes no derived series today, so this is born as an engine |
 | `python` | `python/engine` (one JAR: descriptor, worker package, pool and binding) | `drishti-platform` | approved code (`code`, `platform/code-item@1`) and open frames | `measure`, `column`, `transform`, `visual`, `cell`, `function`, `check` | Drishti's python, pivot-function and reactive pools: named pools of workers on the host's worker seam (the supervisor starts them), strict sandbox for the code people write. The pool is host-side code (a JAR's kit scan forbids starting a process); see [python/README.md](python/README.md) |
 | `query` | `engine-query` | `drishti-platform` | one open input, `tables`: any table the request's document names, read as the caller | `cells`, `members`, `changes` | Drishti's two query stacks, the pivot core and the BI query engine (each with its own DuckDB), and derived kinds: one planner, one executor path through the host's grouped scan (EN-51). Design and E0 open points: [docs/QUERY_ENGINE.md](docs/QUERY_ENGINE.md) |
 
@@ -60,8 +60,8 @@ JDK 21. Build the engine API first (`drishti-engine`, `engine-api`, host and kit
   `cnv-segment` by `SAMPLE_ID`, so one shared session serves every viewer. Outputs: `summary`, `matrix-genes`, `matrix-cells`, `rounds`,
   `leaderboard`; parameters `cohort`, `cluster`, `box`, `samples`, `gene`, `genes-wanted`, `protein`, `round`, `n`. A missing table is a
   `NOT_FOUND` answer naming it. Rounding is the expression language's (15 significant digits, half away from zero).
-* `indicators` (product `drishti-economy`): bind `economy/observation@1` (`ECONOMY`, `INDICATOR`, `YEAR`, `VALUE`, `UNIT`; one row per
-  observation) as the one input; row rule by `ECONOMY`. Outputs: `series` (latest, change, percentage change, compound growth, mean,
+* `indicators` (product `drishti-economy`): bind any rows with `ECONOMY`, `INDICATOR`, `YEAR` (integer), `VALUE`, `UNIT` (one row per
+  observation) as the one input (Drishti binds its `macro-indicator` kind, `HISTORY` items); row rule by `ECONOMY`. Outputs: `series` (latest, change, percentage change, compound growth, mean,
   standard deviation, z-score) and `ranks`; parameters `years`, `indicator`. The request must carry the row rule on `observation`.
 
 ## Engine obligations

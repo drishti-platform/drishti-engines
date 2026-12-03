@@ -1,15 +1,19 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Engines. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.1.1-SNAPSHOT (unreleased)
+## 0.1.0 (2026-12-03)
+
+First release: five engines (capacity, indicators, genomics-workbench, query, python) on drishti-engine 0.1.3. Proven on the final pins: whole reactor `clean install` green with `PythonKitIT` passing, worker pytest green, repository guards green, and the engine-tck 0.1.3 CLI kit on the packaged python JAR (27 cases, 0 Arrow entries).
+
+* **Final fixes before the tag (Fable gate):** a request with no deadline (`Instant.MAX` or none) runs to the pool's `timeout-seconds` budget (it ran with none); the worker cuts record batches by bytes as well as rows (at most about 8 MB), so a wide frame never builds a batch over the host's limit; a transform result the host refuses (`ENG-7008` too big, `ENG-7007` memory busy) is explained in the python engine's words with the host's code.
 
 * **ONE self-contained python engine JAR (lane W2b):** a Drishti host could not host the python engine (the descriptor's `worker:` line is never
   paired with a Java class, so "python" read as not installed; the pool JAR had no registration). Now `python/engine` (artifact
   `engines-python`) is the one JAR: descriptor, worker package, the pool and binding, and `PythonEngine` (no-arg, registered in
   `META-INF/services/com.ash.engine.Engine` like every engine). The `worker:` line is gone from the descriptor, the separate `python/pool`
   module and the kit stand-in `PythonKitEngine` are deleted (one way). The kit runs on the packaged JAR (`KitRun.jar`, as `engine tck run`
-  does); its pass is BLOCKED, see below.
-* **Engine 0.1.3 (lane W2c): the python engine on the host's table files, pyarrow in the worker.** Pinned to engine API/host/kit 0.1.3-SNAPSHOT
+  does).
+* **Engine 0.1.3 (lane W2c): the python engine on the host's table files, pyarrow in the worker.** Pinned to engine API/host/kit 0.1.3
   (descriptors `api: "0.1.3"`, `Engine-Api: 0.1.3`). `FrameFiles` shrinks to one call, `EngineContext.tableFiles().write(...)`: no `org.apache.arrow`
   import, no allocator, no engine reserve, no provided Arrow dependency, no surefire `--add-opens`. `init` refuses in words (`ENG-7006`) on
   `TableFiles.NONE`, so the engine is off on a host that writes no table files. A result table the worker writes under `out/<output>.arrows`
@@ -49,8 +53,6 @@
   `OUT_<OUTPUT>_<COLUMN>` of the row it names, and builds both names with `Cell.keyName` / `Cell.outName` (no `"OUT_` literal remains;
   `WorkbookNamesOneHomeTest` guards it). The query workbook names the first row that has a number, not `$D$2` by assumption. No engine
   has an optional input, so there is no `optional` declaration and no note.
-
-## 0.1.0-SNAPSHOT (unreleased)
 
 * `engine-capacity`: the capacity planner as an engine with no inputs; one evaluator of `capacity/planner.yaml`; explanation and workbook
   generated from the expression trees; kit cases recorded from Drishti's browser evaluator.
