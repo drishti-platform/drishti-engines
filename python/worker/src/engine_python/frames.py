@@ -55,11 +55,23 @@ def read(source) -> "pyarrow.Table":
     return pa.ipc.open_stream(pa.memory_map(str(source))).read_all()
 
 
+MAX_ROWS = 65_536
+MAX_BATCH_BYTES = 8 << 20
+
+
+def chunk_rows(table: "pyarrow.Table") -> int:
+    """Rows per record batch: at most 65,536 and at most about 8 MB, so a wide frame (long texts, many columns) never builds a batch over the
+    host's per-batch limit."""
+    if table.num_rows == 0:
+        return MAX_ROWS
+    return max(1, min(MAX_ROWS, MAX_BATCH_BYTES * table.num_rows // max(1, table.nbytes)))
+
+
 def write_file(table: "pyarrow.Table", path) -> None:
     """``table`` as a table file at ``path``."""
     pa = __getattr__("pa")
     with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_stream(sink, table.schema) as w:
-        w.write_table(table, max_chunksize=65_536)
+        w.write_table(table, max_chunksize=chunk_rows(table))
 
 
 def to_bytes(table: "pyarrow.Table") -> bytes:
@@ -67,5 +79,5 @@ def to_bytes(table: "pyarrow.Table") -> bytes:
     pa = __getattr__("pa")
     sink = pa.BufferOutputStream()
     with pa.ipc.new_stream(sink, table.schema) as w:
-        w.write_table(table, max_chunksize=65_536)
+        w.write_table(table, max_chunksize=chunk_rows(table))
     return sink.getvalue().to_pybytes()

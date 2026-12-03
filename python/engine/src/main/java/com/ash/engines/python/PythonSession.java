@@ -182,7 +182,27 @@ final class PythonSession implements Session, Explaining, Incremental {
         } catch (PoolException e) {
             throw new EngineException(Codes.PROTOCOL, Kind.FAILED, e.getMessage());
         }
-        return context.tableFiles().read(file, descriptor.schema(output), pool.settings().maxRows(), control);
+        try {
+            return context.tableFiles().read(file, descriptor.schema(output), pool.settings().maxRows(), control);
+        } catch (EngineException e) {
+            throw readFailure(output, e);
+        }
+    }
+
+    /**
+     * The host's table-file refusals, in the python engine's words: {@code ENG-7008} (more rows than the limit, or a record batch over the call's
+     * limit) says what the code's output was and what to change; {@code ENG-7007} (the host's table-file memory is full) says to ask again. The
+     * code, kind and detail are the host's own.
+     */
+    static EngineException readFailure(String output, EngineException e) {
+        String words = switch (e.code()) {
+            case "ENG-7008" -> "the " + output + " the code returned is too big for the host to read (" + e.getMessage()
+                    + "): return fewer rows or columns, or shorter text in each cell";
+            case "ENG-7007" -> "the host's table-file memory is busy reading the " + output + " the code returned (" + e.getMessage()
+                    + "): ask again in a moment";
+            default -> null;
+        };
+        return words == null ? e : new EngineException(e.code(), e.kind(), words, e.detail(), e);
     }
 
     /** The author's failure as one typed refusal: the message is the author's own words, the traceback is in the detail. */

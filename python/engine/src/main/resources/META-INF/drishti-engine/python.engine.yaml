@@ -62,7 +62,7 @@ options:
     default: standard
     label: Sandbox
     help: standard refuses the network, processes and writes outside the request's folder by an audit hook; strict also gives the worker no network at all and holds files to the request's folder by the kernel (Linux only; where the host does not offer it the pool is off, in words). A pool for code people write names strict itself.
-  timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time budget of an interactive or event request" }
+  timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time budget of an interactive or event request", help: "Applies to a request that names no deadline; a request's own deadline replaces it." }
   timeout-batch-seconds: { type: int, default: 600, min: 1, unit: s, label: "Time budget of a batch request" }
   start-timeout-seconds: { type: int, default: 60, min: 1, unit: s, label: "Time a worker may take to start" }
   max-inflight-per-user: { type: int, default: 4, min: 1, label: "One person's requests at once", help: "A request over it waits until its deadline, then ENG-5001." }

@@ -161,3 +161,15 @@ def test_a_transform_answers_a_table_not_json_rows(tmp_path):
     assert t.schema.names == ["ITEM", "ROW", "CELLS"] and t.column("ROW").to_pylist() == [0, 1]
     assert t.column("CELLS").to_pylist() == ['{"desk":"A","pnl1d":3.0}', '{"desk":"B","pnl1d":5.0}']
     assert "truncated" not in r.meta
+
+
+def test_a_wide_frame_is_cut_into_batches_under_8_mb(tmp_path):
+    """G-M2: batches are cut by bytes as well as rows (20 columns of long text, 100,000 rows: row-cut batches would be over 100 MB each)."""
+    n = 100_000
+    wide = pa.table({f"c{i}": ["x" * 120 + str(j % 7) for j in range(n)] for i in range(20)})
+    path = str(tmp_path / "wide.arrows")
+    frames.write_file(wide, path)
+    reader = pa.ipc.open_stream(pa.memory_map(path))
+    sizes = [b.nbytes for b in reader]
+    assert len(sizes) > 1 and max(sizes) <= 9 << 20, sizes[:5]
+    assert frames.read(path).num_rows == n

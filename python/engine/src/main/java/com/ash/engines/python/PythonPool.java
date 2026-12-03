@@ -151,7 +151,7 @@ public final class PythonPool implements AutoCloseable {
         // The host's request deadline is a point on the host's own clock and is the one the supervisor holds the call to; the pool's budget is
         // counted on the engine context's clock, so it applies when the request names no deadline (a context clock that is not the host's
         // wall clock, as the kit's fixed one, would put a budget-made deadline in the past).
-        Instant deadline = r.deadline() != null ? r.deadline() : clock.instant().plus(budget);
+        Instant deadline = deadlineFor(r.deadline(), clock, budget);
         RequestControl control = new RequestControl(clock, deadline, r);
         admit(r, control);
         try {
@@ -164,6 +164,21 @@ public final class PythonPool implements AutoCloseable {
         } finally {
             leave(r.user());
         }
+    }
+
+    /**
+     * The deadline a request runs to: its own when it names one, else the pool's budget from now. A host's control always carries a deadline
+     * object, {@link Instant#MAX} for "none", so none means null or MAX. A request's own deadline replaces the budget (it is not the earlier
+     * of the two: the two may be on different clocks). On a fixed clock (the kit's: time never passes, and its instant is not the supervisor's
+     * wall clock, so a deadline made from it would already be past) no budget can be counted and the request stays as it came.
+     */
+    static Instant deadlineFor(Instant requested, Clock clock, Duration budget) {
+        boolean none = requested == null || Instant.MAX.equals(requested);
+        if (!none) {
+            return requested;
+        }
+        boolean fixed = clock.equals(Clock.fixed(clock.instant(), clock.getZone()));
+        return fixed ? (requested == null ? Instant.MAX : requested) : clock.instant().plus(budget);
     }
 
     /** One person's requests running at once: over the cap a request waits to its deadline, then ENG-5001. */
@@ -275,7 +290,7 @@ public final class PythonPool implements AutoCloseable {
         }
     }
 
-    /** The control a call to the worker is made with: the request's own cancel, and the earlier of its deadline and the pool's budget. */
+    /** The control a call to the worker is made with: the request's own cancel, and its own deadline, else the pool's budget (see {@link PythonPool#deadlineFor}). */
     private static final class RequestControl implements Control {
         private final Clock clock;
         private final Instant deadline;

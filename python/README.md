@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Proprietary: see LICENSE.
 name: python
 summary: The platform python engine (EN-54): one engine on one process pool for every approved Python (measures, columns, transforms, visuals, notebook cells, custom aggregates); replaces Drishti's python, pivot-fn and reactive pools.
-status: 0.1.0-SNAPSHOT, built in the Java reactor; passes its kit and the repository guards
+status: 0.1.0, built in the Java reactor; passes its kit and the repository guards
 modules: [engine (ONE JAR: descriptor, worker package, pool and binding, registered PythonEngine), worker (Python package engine_python, tests)]
 lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume() cheap, shutdown() idempotent, no process left
 ---
@@ -16,7 +16,7 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
 * Pools: one supervised set of worker processes a pool, on the host's worker seam (`EngineContext.workers()`, engine API 0.1.3): the
   engine holds a `Worker`, never a process, thread or interpreter path. The unnamed pool `default` is the engine's own options (standard
   sandbox); each entry of the option `pools` is a named pool (`workers {min,max}`, `memory-mb`, `cpu-seconds`, `mode`, `isolation`,
-  `timeout-seconds`, `batch-share`, `engines`, ...; an unknown key is refused in words). The pool `python` runs the code people write: strict
+  `timeout-seconds` (the budget of a request that names no deadline; its own deadline replaces it), `batch-share`, `engines`, ...; an unknown key is refused in words). The pool `python` runs the code people write: strict
   and fork on Linux, **off in words** (`ENG-7004`) where the host does not offer the strict sandbox (Windows, macOS); one pool off never
   turns another off. `auto` and the isolation default are resolved from what the host offers, not from the operating system.
 * The engine keeps one person's cap (`max-inflight-per-user`: a request over it waits to its deadline, then `ENG-5001`); the supervisor

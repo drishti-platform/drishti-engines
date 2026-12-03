@@ -265,6 +265,19 @@ class PythonOnWorkersIT {
     }
 
     @Test
+    void aRequestWithNoDeadlineRunsToThePoolsTimeoutSecondsNotForever() throws Exception {
+        pool.close();
+        PoolSettings one = new PoolSettings(0, 2, 0, 0, 0, 0.5, Duration.ofMinutes(1), PoolSettings.Mode.AUTO, "standard", Duration.ofSeconds(1),
+                Duration.ofSeconds(30), Duration.ofSeconds(30), 4, 1 << 20, 1000, 1000, 100, List.of(), List.of(SAMPLE, SLOW));
+        pool = PythonPool.open(java.time.Clock.systemUTC(), "short", one, seam(supervisor), work.resolve("scratch"),
+                List.of(work.relativize(work.resolve("sdk")).toString() + "/" + sdkHash(), "extra"));
+        long t0 = System.nanoTime();
+        assertThatThrownBy(() -> ask(pool, SLOW, "sleep", "u", Instant.MAX, Map.of("seconds", 20))).isInstanceOfSatisfying(EngineException.class,
+                e -> assertThat(e.code()).isEqualTo("ENG-5011"));
+        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(15));
+    }
+
+    @Test
     void aSecondSetOfTheSameNameFailsLoudly() throws Exception {
         assertThatThrownBy(() -> PythonPool.open(java.time.Clock.systemUTC(), "default", settings(1, 1), seam(supervisor), work.resolve("scratch"), List.of("sdk")))
                 .isInstanceOfSatisfying(EngineException.class, e -> assertThat(e.getMessage()).contains("running already"));
