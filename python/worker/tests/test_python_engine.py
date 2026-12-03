@@ -23,11 +23,13 @@ import pickle
 
 import pytest
 
-from engine_python import arrow
+import pyarrow as pa
+
+from engine_python import frames
 from engine_python.contract import ComputeError, Inputs, Progress, Request
 from engine_python.engine import PythonEngine, code_hash
 
-FRAME = arrow.Table([arrow.utf8("desk", ["A", "A", "B"]), arrow.float64("pnl1d", [1.0, 2.0, 5.0]), arrow.utf8("id", ["1", "2", "3"])])
+FRAME = pa.table({"desk": ["A", "A", "B"], "pnl1d": [1.0, 2.0, 5.0], "id": ["1", "2", "3"]})
 
 
 def run(tmp_path, kind, code, files=None, **params):
@@ -35,7 +37,7 @@ def run(tmp_path, kind, code, files=None, **params):
     (scratch / "in").mkdir(parents=True)
     rel = {}
     for name, table in (files if files is not None else {"f": FRAME}).items():
-        arrow.write_file(table, str(scratch / "in" / (name + ".arrows")))
+        frames.write_file(table, str(scratch / "in" / (name + ".arrows")))
         rel[name] = "in/" + name + ".arrows"
     req = Request(id="r1", kind=kind, params={"code": code, "frame": "f", **params}, user="u", roles=(), view_signature="", cls="interactive",
                   seed=0, scratch=str(scratch))
@@ -127,8 +129,8 @@ class WeightedAverage:
 
 def test_a_function_over_shards_equals_one_pass(tmp_path):
     n = 1000
-    frame = arrow.Table([arrow.utf8("g", ["x" if i % 3 else "y" for i in range(n)]), arrow.float64("r", [0.01 * (i % 17 - 8) for i in range(n)]),
-                         arrow.float64("w", [1.0 + i % 13 for i in range(n)])])
+    frame = pa.table({"g": ["x" if i % 3 else "y" for i in range(n)], "r": [0.01 * (i % 17 - 8) for i in range(n)],
+                      "w": [1.0 + i % 13 for i in range(n)]})
     c = item(WAVG, "function", entry="WeightedAverage")
     one = {x["GROUP"]: x["VALUE"] for x in run(tmp_path / "a", "function", c, files={"f": frame}, group_by=["g"], shards=1, **{"batch-rows": 97}).rows}
     many = {x["GROUP"]: x["VALUE"] for x in run(tmp_path / "b", "function", c, files={"f": frame}, group_by=["g"], shards=5, **{"batch-rows": 97}).rows}
@@ -148,3 +150,14 @@ def test_the_static_check_names_its_problems_and_runs_nothing(tmp_path):
     rows = run(tmp_path, "check", bad, files={}).rows
     assert any("import of 'os'" in r["MESSAGE"] for r in rows) and any("eval" in r["MESSAGE"] for r in rows) and all(r["ITEM"] == "t" for r in rows)
     assert run(tmp_path / "ok", "check", item("def compute(t, p):\n    return 1\n", "measure", packages=[]), files={}).rows == []
+
+
+def test_a_transform_answers_a_table_not_json_rows(tmp_path):
+    pytest.importorskip("pandas")
+    c = item("def run(t, params):\n    return t.groupby('desk', as_index=False)['pnl1d'].sum()\n", "transform")
+    r = run(tmp_path, "transform", c, files={"in_0": FRAME}, frames=["in_0"])
+    assert r.rows == [] and list(r.tables) == ["transform"]
+    t = r.tables["transform"]
+    assert t.schema.names == ["ITEM", "ROW", "CELLS"] and t.column("ROW").to_pylist() == [0, 1]
+    assert t.column("CELLS").to_pylist() == ['{"desk":"A","pnl1d":3.0}', '{"desk":"B","pnl1d":5.0}']
+    assert "truncated" not in r.meta

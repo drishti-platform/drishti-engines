@@ -21,6 +21,7 @@ import com.ash.engine.EngineBase;
 import com.ash.engine.EngineMeter;
 import com.ash.engine.EngineContext;
 import com.ash.engine.EngineException;
+import com.ash.engine.TableFiles;
 import com.ash.engine.EngineException.Kind;
 import com.ash.engine.InputTable;
 import com.ash.engine.Inputs;
@@ -88,6 +89,10 @@ public class PythonBinding extends EngineBase {
         if (w.offers().isEmpty()) {
             throw new EngineException("ENG-7005", Kind.UNAVAILABLE, "this host starts no worker processes: the python engine cannot run here, "
                     + "and is off on this host");
+        }
+        if (ctx.tableFiles() == TableFiles.NONE) {
+            throw new EngineException("ENG-7006", Kind.UNAVAILABLE, "this host writes no table files: the python engine hands frames to its workers "
+                    + "as table files and takes results back the same way, so it cannot run here, and is off on this host");
         }
         Map<String, PoolSettings> all = new LinkedHashMap<>();
         try {

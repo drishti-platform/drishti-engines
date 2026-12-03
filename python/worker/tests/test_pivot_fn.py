@@ -24,7 +24,9 @@ import sys
 import pytest
 
 import wire
-from engine_python import arrow, pivot_fn
+import pyarrow as pa
+
+from engine_python import frames, pivot_fn
 
 WRET = '''
 from drishti_pivot import function, Mergeable
@@ -61,8 +63,7 @@ class Med:
 
 
 def batch(r, w):
-    t = arrow.Table([arrow.float64("r", r), arrow.float64("w", w)])
-    return arrow.to_bytes(t)
+    return frames.to_bytes(pa.table({"r": r, "w": w}))
 
 
 def setup_module():
@@ -73,10 +74,10 @@ def test_four_steps_and_split_and_merge_equal_one_pass():
     f = pivot_fn.load(WRET, "WeightedReturn")
     r = [0.01 * (i % 17 - 8) for i in range(1000)]
     w = [1 + i % 13 for i in range(1000)]
-    t = arrow.read(batch(r, w))
+    t = frames.read(batch(r, w))
     one = f.finish(f.add(f.start(), pivot_fn.Batch(t, ["r", "w"])))
-    a = f.add(f.start(), pivot_fn.Batch(arrow.read(batch(r[:400], w[:400])), ["r", "w"]))
-    b = f.add(f.start(), pivot_fn.Batch(arrow.read(batch(r[400:], w[400:])), ["r", "w"]))
+    a = f.add(f.start(), pivot_fn.Batch(frames.read(batch(r[:400], w[:400])), ["r", "w"]))
+    b = f.add(f.start(), pivot_fn.Batch(frames.read(batch(r[400:], w[400:])), ["r", "w"]))
     merged = f.finish(f.merge(a, b))
     assert math.isclose(one, merged, rel_tol=1e-12)
     assert math.isclose(one, math.fsum(x * y for x, y in zip(r, w)) / sum(w), rel_tol=1e-12)
@@ -84,7 +85,7 @@ def test_four_steps_and_split_and_merge_equal_one_pass():
 
 def test_a_holistic_function_is_never_merged():
     f = pivot_fn.load(MEDIAN, "Med")
-    s = f.add(f.start(), pivot_fn.Batch(arrow.read(arrow.to_bytes(arrow.Table([arrow.float64("x", [3.0, 1.0, None, 2.0])]))), ["x"]))
+    s = f.add(f.start(), pivot_fn.Batch(frames.read(frames.to_bytes(pa.table({"x": pa.array([3.0, 1.0, None, 2.0])}))), ["x"]))
     assert f.finish(s) == 2.0
     with pytest.raises(pivot_fn.FunctionError):
         f.merge(s, s)

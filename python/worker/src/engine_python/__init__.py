@@ -12,14 +12,13 @@
 #
 # See the LICENSE file in the root of this repository for the full terms.
 
-"""The worker package of the ``python`` engine: the pure-Python Arrow codec, the engine contract, the worker loop the pool manager starts,
+"""The worker package of the ``python`` engine: the table files (pyarrow, required), the engine contract, the worker loop the pool manager starts,
 the sandbox, the items runtime (measure, column, transform, visual, cell) and the pivot-function runtime, behind one class,
-``engine_python.engine:PythonEngine``. Standard library only for the transport; pandas, NumPy, pyarrow and the others only as the
-site's approved, pinned environment provides them. Runs in any interpreter of 3.10 or later."""
+``engine_python.engine:PythonEngine``. pyarrow is required; pandas, NumPy and the others only as the site's approved, pinned
+environment provides them. Runs in any interpreter of 3.10 or later."""
 
 __version__ = "1.0.0"
 
-from .arrow import Column, Table  # noqa: E402
 from .contract import ComputeError, Engine, Inputs, Progress, Request, Result, register_cache  # noqa: E402
 
-__all__ = ["Column", "ComputeError", "Engine", "Inputs", "Progress", "Request", "Result", "Table", "__version__", "register_cache"]
+__all__ = ["ComputeError", "Engine", "Inputs", "Progress", "Request", "Result", "__version__", "register_cache"]

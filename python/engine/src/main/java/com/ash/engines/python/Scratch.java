@@ -75,22 +75,14 @@ public final class Scratch implements AutoCloseable {
         return "in/" + name + ".arrows";
     }
 
-    /** Reads a file the worker named: under {@code out/}, never elsewhere (the worker's answer is untrusted), no bigger than {@code maxBytes}. */
-    public byte[] readOut(String relative, long maxBytes) {
+    /** The path of a file the worker named: under {@code out/}, never elsewhere (the worker's answer is untrusted); it must be a plain file. */
+    public Path outFile(String relative) {
         Path outDir = dir.resolve("out").normalize();
         Path p = dir.resolve(relative).normalize();
         if (!p.startsWith(outDir) || Files.isSymbolicLink(p) || !Files.isRegularFile(p)) {
             throw new PoolException(PoolException.Code.INVALID, "the worker named a result file outside its out folder: " + relative);
         }
-        try {
-            long size = Files.size(p);
-            if (size > maxBytes) {
-                throw new PoolException(PoolException.Code.INVALID, "result file " + relative + " is " + size + " bytes, over the limit of " + maxBytes);
-            }
-            return Files.readAllBytes(p);
-        } catch (IOException e) {
-            throw new PoolException(PoolException.Code.INVALID, "result file " + relative + " could not be read: " + e.getMessage());
-        }
+        return p;
     }
 
     /** The stamp of a file's bytes, for the input stamps of a run. */

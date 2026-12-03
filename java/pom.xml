@@ -35,10 +35,10 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
-    <!-- the engine API and its kit: released tags (drishti-engine v0.1.2.1: api 0.1.2, host and kit 0.1.2.1) installed in the local repository, never a branch -->
-    <engine.api.version>0.1.2</engine.api.version>
-    <engine.kit.version>0.1.2.1</engine.kit.version>
-    <engine.api.built>0.1.2</engine.api.built>
+    <!-- the engine API and its kit: released tags (drishti-engine 0.1.3-SNAPSHOT, lane i9c/engine-013a: api 0.1.3, host and kit 0.1.3) installed in the local repository -->
+    <engine.api.version>0.1.3-SNAPSHOT</engine.api.version>
+    <engine.kit.version>0.1.3-SNAPSHOT</engine.kit.version>
+    <engine.api.built>0.1.3</engine.api.built>
     <drishti.tools.version>1.1.0</drishti.tools.version>
     <junit.version>5.12.2</junit.version>
     <assertj.version>3.27.7</assertj.version>

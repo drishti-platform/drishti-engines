@@ -21,7 +21,7 @@ about: >-
   contract, never configuration; its figures are explained by one counted opaque step that names the code and its hash.
 publisher: { id: com.ash.engines, name: Drishti Engines }
 product: drishti-engines
-api: "0.1.2"
+api: "0.1.3"
 platform: { tools: "1.1" }
 codes: PYT
 snapshot:

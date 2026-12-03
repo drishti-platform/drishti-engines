@@ -73,6 +73,19 @@ class PythonOnWorkersIT {
         return named == null || named.isBlank() ? "python3" : named;
     }
 
+    private static boolean hasPyarrow(String python) {
+        try {
+            Process p = new ProcessBuilder(python, "-c", "import pyarrow").redirectErrorStream(true).start();
+            p.getInputStream().readAllBytes();
+            return p.waitFor() == 0;
+        } catch (java.io.IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     private static PoolSettings settings(int max, int perUser) {
         return new PoolSettings(0, max, 0, 0, 0, 0.5, Duration.ofMinutes(1), PoolSettings.Mode.AUTO, "standard", Duration.ofSeconds(30),
                 Duration.ofSeconds(30), Duration.ofSeconds(30), perUser, 1 << 20, 1000, 1000, 100, List.of(), List.of(SAMPLE, SLOW));
@@ -88,6 +101,7 @@ class PythonOnWorkersIT {
         supervisor = new Supervisor(dir.resolve("engines"), Supervisor.Os.current(), python());
         String why = supervisor.pythonVerdict();
         assumeTrue(why == null, "no Python for the workers: " + why);
+        assumeTrue(hasPyarrow(python()), "the worker needs pyarrow and " + python() + " has none: install it yourself ('" + python() + " -m pip install pyarrow'); nothing is installed here");
         Path sdk = Sdk.install(work.resolve("sdk"), PythonPool.class.getClassLoader());
         Path extra = Files.createDirectories(work.resolve("extra"));
         Files.writeString(extra.resolve("slow_engine.py"), SLOW_PY);

@@ -37,7 +37,7 @@ final class Sdk {
     /** The package's files, relative to the resource folder {@value #RESOURCES} (a test checks the list against the sources). */
     static final List<String> FILES = List.of(
             "engine_python/__init__.py",
-            "engine_python/arrow.py",
+            "engine_python/frames.py",
             "engine_python/contract.py",
             "engine_python/engine.py",
             "engine_python/items.py",

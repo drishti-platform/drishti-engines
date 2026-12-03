@@ -30,8 +30,7 @@ only, already ruled and masked), ``merge(a, b)`` and ``finish(state)``, decorate
         def merge(self, a, b):            return {"swr": a["swr"] + b["swr"], "sw": a["sw"] + b["sw"]}
         def finish(self, s):              return None if s["sw"] == 0 else s["swr"] / s["sw"]
 
-``batch[name]`` is a pyarrow array when pyarrow is installed (else a numpy array, else a list); ``batch.numpy(name)`` and
-``batch.list(name)`` give the other forms. A state is numbers, texts, lists, dicts and numpy arrays; it is serialised by the worker
+``batch[name]`` is a pyarrow array; ``batch.numpy(name)`` and ``batch.list(name)`` give the other forms. A state is numbers, texts, lists, dicts and numpy arrays; it is serialised by the worker
 (JSON, exact for floats) and travels to the host, across nodes and into the cache.
 
 The worker (``python -I -m engine_python.pivot_fn``) is one process of the host's ``pivot-fn`` pool. It reads length-prefixed frames
@@ -51,7 +50,7 @@ import struct
 import sys
 import types
 
-from . import arrow
+from . import frames
 
 Mergeable = "mergeable"
 Sketch = "sketch"
@@ -87,38 +86,30 @@ def function(name: str, kind: str = Mergeable, inputs: dict | None = None, state
 class Batch:
     """The declared input columns of a cell's rows, by name."""
 
-    def __init__(self, table: arrow.Table, names: list[str]):
+    def __init__(self, table: "frames.pa.Table", names: list[str]):
         self._t = table
         self.names = list(names)
-        self.rows = len(table)
+        self.rows = table.num_rows
         self._cache: dict = {}
 
     def __len__(self) -> int:
         return self.rows
 
     def list(self, name: str) -> list:
-        return self._t.column(name).to_list()
+        return self._t.column(name).to_pylist()
 
     def numpy(self, name: str):
         import numpy as np  # noqa: WPS433
         col = self._t.column(name)
-        values = col.to_list()
-        if col.type == "float64" or col.type == "int64":
-            return np.array([math.nan if v is None else float(v) for v in values], dtype="float64")
-        return np.array(values, dtype=object)
+        if frames.pa.types.is_integer(col.type) or frames.pa.types.is_floating(col.type):
+            return np.array([math.nan if v is None else float(v) for v in col.to_pylist()], dtype="float64")
+        return np.array(col.to_pylist(), dtype=object)
 
     def __getitem__(self, name: str):
         if name not in self.names:
             raise KeyError(f"{name} is not an input of the function: {self.names}")
         if name not in self._cache:
-            try:
-                import pyarrow as pa  # noqa: WPS433
-                self._cache[name] = pa.array(self.list(name))
-            except ImportError:
-                try:
-                    self._cache[name] = self.numpy(name)
-                except ImportError:
-                    self._cache[name] = self.list(name)
+            self._cache[name] = self._t.column(name).combine_chunks()
         return self._cache[name]
 
     def __contains__(self, name) -> bool:
@@ -345,8 +336,8 @@ class Worker:
                 return {"ok": True}, f.start()
             if op == "add":
                 state, batch = _split(body)
-                table = arrow.read(batch)
-                return {"ok": True}, f.add(state, Batch(table, header.get("inputs") or table.names))
+                table = frames.read(batch)
+                return {"ok": True}, f.add(state, Batch(table, header.get("inputs") or table.column_names))
             if op == "merge":
                 a, b = _split(body)
                 return {"ok": True}, f.merge(a, b)

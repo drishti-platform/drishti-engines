@@ -13,7 +13,7 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
   code is a row, the text is held to its SHA-384, the hash is in every row (`CODE`) and note. Frames are an OPEN input read as the caller.
 * Outputs: `measure`, `column`, `transform`, `visual`, `cell`, `function` (start/add/merge/finish, shards proven equal to one pass), `check`.
 * Explain: one `opaque` step per measure cell naming the code and its hash and the workbook cell holding the value (counted by the kit).
-* Pools: one supervised set of worker processes a pool, on the host's worker seam (`EngineContext.workers()`, engine API 0.1.2): the
+* Pools: one supervised set of worker processes a pool, on the host's worker seam (`EngineContext.workers()`, engine API 0.1.3): the
   engine holds a `Worker`, never a process, thread or interpreter path. The unnamed pool `default` is the engine's own options (standard
   sandbox); each entry of the option `pools` is a named pool (`workers {min,max}`, `memory-mb`, `cpu-seconds`, `mode`, `isolation`,
   `timeout-seconds`, `batch-share`, `engines`, ...; an unknown key is refused in words). The pool `python` runs the code people write: strict
@@ -26,6 +26,6 @@ lifecycle: init(EngineContext), start() pool up, suspend() no new work, resume()
   a result (rows, tables, meta, files as JSON) or an error (`PYT-4002` a refusal in words, `PYT-2072` a limit, `ENG-9000` the code failed).
   `boot.py`, `channel.py` and `guard.py` (the sandbox) are the supervisor's, first on the worker's path; this repository has no copy.
   The worker's tests find them in `DRISHTI_WORKER_LIB` (a folder) or `DRISHTI_ENGINE_HOST_JAR` (the engine-host JAR), else a drishti-engine checkout beside this one.
-* Hand-over: Arrow IPC files in a per-request private scratch folder (worker has its own pure-Python codec).
+* Hand-over: table files (the host's Arrow IPC streams, `EngineContext.tableFiles()`) in a per-request private scratch folder, in and out; the engine links no Arrow class. The worker reads and writes them with **pyarrow, which it requires**: a worker on an interpreter without it stops in words naming the install command; setup only checks, nothing is installed automatically. On a host that writes no table files the engine is off in words (`ENG-7006`).
 * Kit cases recorded from Drishti's tests: `engine/tck/cases/python/items.yaml`; worker tests in `worker/tests`.
-* One JAR, no third-party code inside it (the kit's scan reads every class): the pool starts no process (the host's worker seam does); the Arrow hand-over awaits a host-provided Arrow surface (engine 0.1.3). The kit runs on the packaged JAR; `DRISHTI_PYTHON` names the interpreter the kit's host uses.
+* One JAR, no third-party code inside it (the kit's scan reads every class): the pool starts no process (the host's worker seam does); no Arrow in it either. The kit runs on the packaged JAR; `DRISHTI_PYTHON` names the interpreter the kit's host uses (it needs pyarrow).

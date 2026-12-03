@@ -47,7 +47,7 @@ def build() -> str:
         "  explanation and the workbook are generated from the same steps.",
         "publisher: { id: com.ash.engines, name: Drishti Engines }",
         "product: drishti-platform",
-        'api: "0.1.2"',
+        'api: "0.1.3"',
         "platform: { tools: \"1.1\" }",
         "inputs: {}",
         "options:",

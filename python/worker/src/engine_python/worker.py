@@ -47,7 +47,7 @@ import warnings
 import channel  # the supervisor's wire (boot.py puts its folder first on the path)
 import guard  # the supervisor's sandbox
 
-from . import __version__, arrow, contract
+from . import __version__, contract, frames
 
 _OUT_NAME = "out"
 _E_REFUSED = "PYT-4002"     # the code refused the request in words (a typed ComputeError)
@@ -169,12 +169,7 @@ class Worker:
                     raise contract.ComputeError(f"a result table's name is letters, digits, dots, hyphens and underscores, not '{name}'")
                 rel = f"{_OUT_NAME}/{name}.arrows"
                 path = os.path.join(scratch, _OUT_NAME, name + ".arrows")
-                if isinstance(t, arrow.Table):
-                    arrow.write_file(t, path)
-                else:  # a pyarrow table
-                    import pyarrow as pa  # noqa: WPS433
-                    with pa.OSFile(path, "wb") as sink, pa.ipc.new_stream(sink, t.schema) as w:
-                        w.write_table(t)
+                frames.write_file(t, path)
                 tables[name] = rel
         files = {}
         for name in result.files or []:
@@ -322,6 +317,10 @@ def main(argv=None) -> int:
     proto = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)  # print() in an engine, and any library's write to descriptor 1, goes to standard error, never into the wire
     sys.stdout = sys.stderr
+    words = frames.need()
+    if words is not None:                                      # no pyarrow: say so in words and stop, before any request
+        sys.stderr.write(words + "\n")
+        return 3
     settings = channel.settings()
     started = time.monotonic()
     isolation: dict = {}
@@ -336,6 +335,10 @@ def main(argv=None) -> int:
         if why is not None:
             sys.stderr.write("the strict sandbox is not available on this machine: " + why + "\n")
             return 3
+    words = frames.load()                                      # after the sandbox: pyarrow's threads may start now
+    if words is not None:
+        sys.stderr.write(words + "\n")
+        return 3
     ch = channel.Channel(stdout=proto)
     try:
         worker = Worker(args, ch, settings, isolation)

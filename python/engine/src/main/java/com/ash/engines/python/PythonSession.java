@@ -42,6 +42,7 @@ import com.ash.engine.text.Canonical;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -152,22 +153,36 @@ final class PythonSession implements Session, Explaining, Incremental {
             if (!result.rows().isEmpty() && result.rows().get(0).get("error") instanceof Map<?, ?> err) {
                 throw failure(item, err);
             }
-            Table table;
-            try {
-                table = Outputs.table(descriptor, output, result.rows());
-            } catch (IllegalArgumentException e) {
-                throw new EngineException(Codes.PROTOCOL, Kind.FAILED, "the worker's rows do not fit the output " + output + ": " + e.getMessage());
-            }
+            Table table = result(output, result, scratch, control);
             List<String> notes = new ArrayList<>();
             notes.add("code " + item.id() + " sha384:" + item.hash());
             if ("transform".equals(output) && result.meta().get("columns") != null) {
                 notes.add("columns " + Canonical.json(result.meta().get("columns")));
             }
-            if (Boolean.TRUE.equals(result.meta().get("truncated"))) {
-                notes.add("the result is cut at the first rows: pyarrow is not installed in the worker's environment");
-            }
             return new Run(table, notes, List.of());
         }
+    }
+
+    /**
+     * The output's table: a table file the worker wrote under {@code out/} (read in place by the host's table-file service, up to the
+     * pool's {@code max-rows}), else the small JSON rows it answered.
+     */
+    private Table result(String output, PoolResult result, Scratch scratch, Control control) throws EngineException {
+        String rel = result.tables().get(output);
+        if (rel == null) {
+            try {
+                return Outputs.table(descriptor, output, result.rows());
+            } catch (IllegalArgumentException e) {
+                throw new EngineException(Codes.PROTOCOL, Kind.FAILED, "the worker's rows do not fit the output " + output + ": " + e.getMessage());
+            }
+        }
+        Path file;
+        try {
+            file = scratch.outFile(rel);
+        } catch (PoolException e) {
+            throw new EngineException(Codes.PROTOCOL, Kind.FAILED, e.getMessage());
+        }
+        return context.tableFiles().read(file, descriptor.schema(output), pool.settings().maxRows(), control);
     }
 
     /** The author's failure as one typed refusal: the message is the author's own words, the traceback is in the detail. */
@@ -232,7 +247,7 @@ final class PythonSession implements Session, Explaining, Incremental {
                 continue;
             }
             try {
-                FrameFiles.write(table, cols, scratch.input(as), s.maxInputRows(), control, context.memory());
+                FrameFiles.write(context.tableFiles(), table, cols, scratch.input(as), s.maxInputRows(), control);
             } catch (IllegalArgumentException e) {
                 throw new EngineException(Codes.REQUEST, Kind.REFUSED, e.getMessage());
             }

@@ -16,7 +16,6 @@
 package com.ash.engines.python;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ash.engine.tck.KitRun;
 import java.nio.file.Path;
@@ -32,11 +31,7 @@ class PythonKitIT {
                 new KitRun.Settings(Path.of(System.getProperty("engine.cases")), Path.of(System.getProperty("engine.kit.out")), null, null));
         assertThat(reports).extracting(KitRun.Report::engine).containsExactly("python");
         KitRun.Report report = reports.get(0);
-        // drishti-engine v0.1.2.1's Observability law still boots its instance on the opened engine's own context (Lifecycle uses siblingContext()):
-        // the supervisor rightly refuses a second worker set of one name (ENG-5020). That one check is set aside, named, until the kit uses a sibling there.
-        var shared = report.failures().stream().filter(r -> "observability".equals(r.group()) && String.valueOf(r.words()).contains("running already")).toList();
-        assertThat(report.failures().stream().filter(r -> !shared.contains(r)).toList()).isEmpty();
-        assumeTrue(shared.isEmpty(), shared.size() + " kit observability check(s) skipped: ENG-5020, the kit's Observability law shares the opened engine's id (expected 1)");
+        assertThat(report.failures()).isEmpty();
     }
 
     @AfterAll

@@ -9,7 +9,16 @@
   `META-INF/services/com.ash.engine.Engine` like every engine). The `worker:` line is gone from the descriptor, the separate `python/pool`
   module and the kit stand-in `PythonKitEngine` are deleted (one way). The kit runs on the packaged JAR (`KitRun.jar`, as `engine tck run`
   does); its pass is BLOCKED, see below.
-* **Open, engine 0.1.3:** the frame hand-over writes Arrow (`FrameFiles`), and engine-api 0.1.2 gives an engine no Arrow surface (tables are Java arrays and NIO buffers, no allocator) while the host's engine loader shares no `org.apache.arrow`, so on a host or the tck CLI the JAR cannot load `FrameFiles`; bundling Arrow fails the JAR scan (links closed, contained, deterministic, static state). A hand-written IPC writer was tried and removed (own protocol code). Needs a host-provided Arrow surface.
+* **Engine 0.1.3 (lane W2c): the python engine on the host's table files, pyarrow in the worker.** Pinned to engine API/host/kit 0.1.3-SNAPSHOT
+  (descriptors `api: "0.1.3"`, `Engine-Api: 0.1.3`). `FrameFiles` shrinks to one call, `EngineContext.tableFiles().write(...)`: no `org.apache.arrow`
+  import, no allocator, no engine reserve, no provided Arrow dependency, no surefire `--add-opens`. `init` refuses in words (`ENG-7006`) on
+  `TableFiles.NONE`, so the engine is off on a host that writes no table files. A result table the worker writes under `out/<output>.arrows`
+  (a transform's rows: `ITEM`, `ROW`, `CELLS`) is read by `tableFiles().read(...)`, in place in the host's memory, up to `max-rows`, instead of JSON rows
+  capped at 100,000 with a "cut" note (that note is gone). **Owner decision 2026-12-03:** the worker REQUIRES pyarrow. The hand-written
+  `arrow.py` (677 lines) is deleted; `frames.py` (read, write, bytes) is the worker's one Arrow place and `Inputs.table(name)` / `Result.tables` are
+  `pyarrow.Table`s. A worker whose interpreter lacks pyarrow stops with a sentence that names the install command (nothing is installed for it).
+  The sample engines' vector columns are fixed-size lists in pyarrow (the host's table files carry no lists). `PythonKitIT` passes with no
+  set-aside (the 0.1.3 kit boots its sibling on a context of its own).
 * The pool reads its time from the engine context's clock (the kit's JAR scan rejects `Instant.now`). **Behaviour that changes:** a request's own
   deadline (the host's) is the one the supervisor holds a call to and now stands in for the pool's `timeout-seconds` budget; the budget applies when the request names no deadline (a budget counted on the context clock is a point on a clock that need not be
   the host's wall clock, as the kit's fixed one).
@@ -33,8 +42,8 @@
   installs an audit hook that cannot be taken off. The code `PYT-3001` is retired (an unusable Python or sandbox is the supervisor's
   `ENG-7001` and `ENG-7004`); the pool that is off answers `ENG-7004` in its sentence. A second worker set of one name fails loudly (`ENG-5020`). The code people write never runs weaker than strict by default: the
   `python` pool is strict unless its entry names another isolation, and without one an implicit strict pool is made on first use with the
-  unnamed pool's sizes. The kit (drishti-engine v0.1.2.1) gives each booted instance its own id, so `PythonKitIT` passes except its Observability check, which the v0.1.2.1 kit still boots on the opened engine's own id (`ENG-5020`): set aside by name, 1 check.
-* Frame hand-over to a worker asks the context's memory budget for the allocator's ceiling and never goes past it (it was unbounded).
+  unnamed pool's sizes. (Engine 0.1.3's kit boots its sibling on its own context: nothing is set aside.)
+* Frame hand-over to a worker is bounded by the host's table-file service, which reserves on the instance's budget.
 
 * Workbooks name their row by key (engine kit 0.1.1, laws K1): every engine's book defines `KEY_<OUTPUT>_<KEYCOLUMN>` beside the
   `OUT_<OUTPUT>_<COLUMN>` of the row it names, and builds both names with `Cell.keyName` / `Cell.outName` (no `"OUT_` literal remains;

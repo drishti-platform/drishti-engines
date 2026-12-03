@@ -20,7 +20,7 @@ import java.util.Map;
 
 /**
  * What a worker answered: small rows (JSON values), the engine's meta, and the names of the files it wrote under {@code out/} (read by
- * {@link Scratch#readOut}, still inside the request's scratch folder).
+ * {@link Scratch#outFile}, still inside the request's scratch folder).
  */
 public record PoolResult(List<Map<String, Object>> rows, Map<String, Object> meta, Map<String, String> files, Map<String, String> tables) {
 

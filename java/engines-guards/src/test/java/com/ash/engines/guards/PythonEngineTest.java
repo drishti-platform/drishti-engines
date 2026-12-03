@@ -34,7 +34,7 @@ class PythonEngineTest {
         assertTrue(text.contains("id: python"), "the descriptor is named after its id");
         assertTrue(!text.contains("\nworker:"), "no worker line: a host pairs a descriptor with a Java class only when it names none; the registered PythonEngine binds the worker");
         assertTrue(text.contains("product: "), "the licence grants a product");
-        assertTrue(text.contains("api: \"0.1.2\""), "the engine API it was built against");
+        assertTrue(text.contains("api: \"0.1.3\""), "the engine API it was built against");
     }
 
     @Test
